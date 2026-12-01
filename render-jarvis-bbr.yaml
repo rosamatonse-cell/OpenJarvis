@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: jarvis-bbr
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: jarvis-bbr
+    buildCommand: npm install --global npm@11.19.0 && cd frontend && npm ci && npm run build && cd .. && pip install '.[server]'
+    startCommand: jarvis serve --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.11
+      - key: OPENJARVIS_API_KEY
+        generateValue: true
