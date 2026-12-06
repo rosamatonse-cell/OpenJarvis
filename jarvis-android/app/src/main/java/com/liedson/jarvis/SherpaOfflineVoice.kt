@@ -37,7 +37,7 @@ import kotlin.math.sqrt
 class SherpaOfflineVoice(
     context: Context,
     private val listener: Listener,
-    private val loadTtsForListening: Boolean = true
+    private val loadTtsForListening: Boolean = false
 ) {
     interface Listener {
         fun onStatus(message: String)
@@ -93,6 +93,10 @@ class SherpaOfflineVoice(
         }
         ttsExecutor.execute {
             try {
+                synchronized(this) {
+                    runCatching { recognizer?.release() }
+                    recognizer = null
+                }
                 if (tts == null) {
                     notifyStatus("A preparar a voz portuguesa offline…")
                     ensureModels(includeTts = true)
