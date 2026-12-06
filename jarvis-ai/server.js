@@ -36,7 +36,35 @@ function readBody(req, limit = 5 * 1024 * 1024) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+
+function needsFreshInfo(text) {
+  return /\\b(hoje|agora|atual|atualidade|noticia|noticias|ultima hora|ultimas|recentemente|esta semana|este mes|ontem|amanha|quem e o atual|preco atual|resultado de hoje|tempo real)\\b/i.test(text);
+}
+
+async function getCurrentContext(query) {
+  if (!process.env.TAVILY_API_KEY || !needsFreshInfo(query)) return "";
+  const response = await fetch("https://api.tavily.com/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      api_key: process.env.TAVILY_API_KEY,
+      query,
+      search_depth: "advanced",
+      topic: "news",
+      max_results: 6,
+      include_answer: true,
+      days: 7
+    })
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "A pesquisa de atualidade falhou.");
+  const sources = (data.results || []).map((item, index) =>
+    (index + 1) + ". " + String(item.title || "Fonte") + " | " + String(item.url || "") + "\\n" + String(item.content || "").slice(0, 1200)
+  ).join("\\n\\n");
+  return "INFORMAÇÃO RECENTE CONSULTADA NA WEB. Usa-a para responder à pergunta, distingue factos confirmados de incertezas e indica os links das fontes no fim. Não inventes datas nem acontecimentos.\\n" +
+    String(data.answer || "") + "\\n" + sources;
+}
+\nconst server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
 
   if (req.method === "GET" && url.pathname === "/api/health") {
@@ -59,9 +87,12 @@ const server = http.createServer(async (req, res) => {
       if (!prompt && !body.image) return send(res, 400, { error: "Escreva uma mensagem ou anexe uma imagem." });
 
       const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+      let systemPrompt = "És JARVIS, um assistente pessoal de IA útil, rigoroso e cordial. O teu criador é Liedson Frank Cuna. Responde em português quando o utilizador falar português. Sê claro, não inventes capacidades nem afirmes ter executado ações que não executaste. Quando a pergunta depender de informação recente, usa as fontes web fornecidas e indica os respetivos links. Se não houver pesquisa recente disponível, declara essa limitação.";
+      const currentContext = await getCurrentContext(prompt);
+      if (currentContext) systemPrompt += "\\n\\n" + currentContext;
       const messages = [{
         role: "system",
-        content: "És JARVIS, um assistente pessoal de IA útil, rigoroso e cordial. O teu criador é Liedson Frank Cuna. Responde em português quando o utilizador falar português. Sê claro, não inventes capacidades nem afirmes ter executado ações que não executaste."
+        content: systemPrompt
       }, ...history.map(item => ({
         role: item.role === "assistant" ? "assistant" : "user",
         content: String(item.content || "").slice(0, 12000)
