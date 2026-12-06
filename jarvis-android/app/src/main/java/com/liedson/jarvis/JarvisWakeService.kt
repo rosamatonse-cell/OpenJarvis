@@ -24,6 +24,7 @@ class JarvisWakeService : Service() {
     @Volatile private var waitingForWake = false
     private var windowManager: WindowManager? = null
     private var floatingOrb: JarvisFloatingOrb? = null
+    @Volatile private var lastWakeText: String = ""
 
     override fun onCreate() {
         super.onCreate()
@@ -53,6 +54,7 @@ class JarvisWakeService : Service() {
                     val normalized = Normalizer.normalize(text, Normalizer.Form.NFD)
                         .replace("\\p{Mn}+".toRegex(), "").lowercase()
                     if (Regex("\\bjarvis\\b").containsMatchIn(normalized)) {
+                        lastWakeText = text
                         showFloatingOrb()
                         offlineVoice?.shutdown()
                         offlineVoice = null
@@ -115,6 +117,7 @@ class JarvisWakeService : Service() {
         }
         orb.setOnClickListener {
             val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            open.putExtra(EXTRA_WAKE_TEXT, lastWakeText)
             startActivity(open)
         }
         runCatching { manager.addView(orb, params); windowManager = manager; floatingOrb = orb }
