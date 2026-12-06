@@ -26,17 +26,5 @@
                 <data android:scheme="jarvis" android:host="command"/>
             </intent-filter>
         </activity>
-        <service
-            android:name=".JarvisAccessibilityService"
-            android:label="JARVIS — Controlo autorizado do telefone"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService"/>
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/jarvis_accessibility"/>
-        </service>
     </application>
 </manifest>
