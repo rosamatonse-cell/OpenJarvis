@@ -98,7 +98,7 @@ const server = http.createServer(async (req, res) => {
         country: String(profile.country || "").trim().slice(0, 80)
       };
       if (safeProfile.name || safeProfile.age || safeProfile.city || safeProfile.country) {
-        systemPrompt += "\\n\\nPERFIL PESSOAL PARTILHADO PELO UTILIZADOR: " +
+        systemPrompt += "\n\nPERFIL PESSOAL PARTILHADO PELO UTILIZADOR: " +
           [safeProfile.name && "Nome: " + safeProfile.name, safeProfile.age && "Idade: " + safeProfile.age,
            safeProfile.city && "Cidade: " + safeProfile.city, safeProfile.country && "País: " + safeProfile.country]
           .filter(Boolean).join("; ") +
