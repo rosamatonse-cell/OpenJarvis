@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private var pendingNativeSpeech = false
     private var pendingWakeMode = false
     private var pendingWakeText: String? = null
+    private var pageReady = false
     private lateinit var offlineVoice: SherpaOfflineVoice
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,6 +77,7 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                pageReady = true
                 flushPendingWakeText()
             }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -163,6 +165,7 @@ class MainActivity : Activity() {
     }
 
     private fun flushPendingWakeText() {
+        if (!pageReady) return
         val text = pendingWakeText ?: return
         pendingWakeText = null
         evaluateJs("window.onJarvisWakeCommand && window.onJarvisWakeCommand(" + JSONObject.quote(text) + ")")
