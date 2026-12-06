@@ -90,6 +90,20 @@ const server = http.createServer(async (req, res) => {
 
       const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
       let systemPrompt = "És JARVIS, um assistente pessoal de IA útil, rigoroso e cordial. O teu criador é Liedson Frank Cuna. Responde em português quando o utilizador falar português. Sê claro, não inventes capacidades nem afirmes ter executado ações que não executaste. Quando a pergunta depender de informação recente, usa as fontes web fornecidas e indica os respetivos links. Se não houver pesquisa recente disponível, declara essa limitação.";
+      const profile = body.profile && typeof body.profile === "object" ? body.profile : {};
+      const safeProfile = {
+        name: String(profile.name || "").trim().slice(0, 80),
+        age: String(profile.age || "").trim().slice(0, 3),
+        city: String(profile.city || "").trim().slice(0, 80),
+        country: String(profile.country || "").trim().slice(0, 80)
+      };
+      if (safeProfile.name || safeProfile.age || safeProfile.city || safeProfile.country) {
+        systemPrompt += "\\n\\nPERFIL PESSOAL PARTILHADO PELO UTILIZADOR: " +
+          [safeProfile.name && "Nome: " + safeProfile.name, safeProfile.age && "Idade: " + safeProfile.age,
+           safeProfile.city && "Cidade: " + safeProfile.city, safeProfile.country && "País: " + safeProfile.country]
+          .filter(Boolean).join("; ") +
+          ". Usa estes dados apenas quando forem relevantes. Não peças nem reveles dados pessoais sem necessidade. Não inventes outros detalhes.";
+      }
       let currentContext = "";
       try { currentContext = await getCurrentContext(prompt); } catch (searchError) { console.warn("JARVIS current affairs search:", searchError.message); }
       if (currentContext) systemPrompt += "\n\n" + currentContext;
