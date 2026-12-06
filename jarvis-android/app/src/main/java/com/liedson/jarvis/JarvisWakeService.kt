@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import com.k2fsa.sherpa.onnx.*
 import java.text.Normalizer
 
 class JarvisWakeService : Service() {
@@ -67,6 +66,7 @@ class JarvisWakeService : Service() {
         offlineVoice?.startListening()
     }
 
+    @Suppress("DEPRECATION")
     private fun buildNotification(): Notification {
         val stopIntent = Intent(this, JarvisWakeService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(
@@ -74,7 +74,7 @@ class JarvisWakeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId)
-            else @Suppress("DEPRECATION") Notification.Builder(this)
+            else Notification.Builder(this)
         return builder
             .setContentTitle("JARVIS está em modo de ativação")
             .setContentText("Diz “Jarvis” para chamar o assistente. O microfone está ativo.")
