@@ -89,7 +89,7 @@ const server = http.createServer(async (req, res) => {
 
       const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
       let systemPrompt = "És JARVIS, um assistente pessoal de IA útil, rigoroso e cordial. O teu criador é Liedson Frank Cuna. Responde em português quando o utilizador falar português. Sê claro, não inventes capacidades nem afirmes ter executado ações que não executaste. Quando a pergunta depender de informação recente, usa as fontes web fornecidas e indica os respetivos links. Se não houver pesquisa recente disponível, declara essa limitação.";
-      const currentContext = await getCurrentContext(prompt);
+      let currentContext = "";\n      try { currentContext = await getCurrentContext(prompt); } catch (searchError) { console.warn("JARVIS current affairs search:", searchError.message); }
       if (currentContext) systemPrompt += "\\n\\n" + currentContext;
       const messages = [{
         role: "system",
