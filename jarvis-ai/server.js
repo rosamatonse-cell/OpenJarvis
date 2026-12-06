@@ -104,7 +104,8 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       assistant: "JARVIS AI",
       groqConfigured: Boolean(process.env.GROQ_API_KEY),
-      searchConfigured: Boolean(process.env.TAVILY_API_KEY),\n      openaiConfigured: Boolean(process.env.OPENAI_API_KEY),\n      openaiRequestsRemaining: Math.max(0, OPENAI_DAILY_REQUEST_LIMIT - openaiRequestsToday),\n      openaiMaxOutputTokens: OPENAI_MAX_OUTPUT_TOKENS,
+      searchConfigured: Boolean(process.env.TAVILY_API_KEY),
+      openaiConfigured: Boolean(process.env.OPENAI_API_KEY),\n      openaiRequestsRemaining: Math.max(0, OPENAI_DAILY_REQUEST_LIMIT - openaiRequestsToday),\n      openaiMaxOutputTokens: OPENAI_MAX_OUTPUT_TOKENS,
       visionConfigured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_VISION_MODEL)
     });
   }
