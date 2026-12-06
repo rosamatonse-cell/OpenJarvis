@@ -4,10 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import android.view.Gravity
 import android.view.ViewGroup
 
@@ -36,14 +36,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         root.addView(TextView(this).apply {
-            text = "Ativa o serviço de acessibilidade para permitir comandos autorizados de abertura de aplicações e menu de energia."
+            text = "O JARVIS pode abrir aplicações instaladas através de comandos autorizados. Não recolhe o conteúdo do ecrã nem lê notificações."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, 24, 0, 24)
         })
         root.addView(Button(this).apply {
-            text = "Ativar controlo autorizado"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            text = "Testar WhatsApp"
+            setOnClickListener { openAllowedApp("whatsapp") }
         })
         setContentView(root)
     }
@@ -53,7 +53,11 @@ class MainActivity : Activity() {
         if (uri.scheme != "jarvis" || uri.host != "command") return
         when (uri.getQueryParameter("action")?.lowercase()) {
             "open" -> openAllowedApp(uri.getQueryParameter("app").orEmpty())
-            "power_off" -> JarvisAccessibilityService.requestPowerMenu(this)
+            "power_off" -> Toast.makeText(
+                this,
+                "O Android exige confirmação no menu de energia; esta versão não usa Acessibilidade.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -67,8 +71,13 @@ class MainActivity : Activity() {
             "settings" to "com.android.settings"
         )
         val packageName = packages[raw.lowercase()] ?: return
-        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { startActivity(launch) }
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        if (launch == null) {
+            Toast.makeText(this, "Aplicação não encontrada: $raw", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching { startActivity(launch) }.onFailure {
+            Toast.makeText(this, "Não foi possível abrir $raw", Toast.LENGTH_SHORT).show()
+        }
     }
 }
