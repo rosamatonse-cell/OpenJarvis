@@ -76,7 +76,10 @@ window.onJarvisNativeVoiceError=function(message){
  addBubble("assistant",String(message||"Não foi possível iniciar a voz offline."));
 };
 window.onJarvisNativeSpeechStarted=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ LOCAL ATIVA",true)}};
-window.onJarvisNativeSpeechEnded=function(){if(voiceSession&&!busy){setVoiceState("","A PREPARAR…");setTimeout(()=>{if(voiceSession)window.JarvisAndroid.startListening()},450)}};
+window.onJarvisNativeSpeechEnded=function(){
+ if(voiceSession&&!busy){setVoiceState("","A PREPARAR…");setTimeout(()=>{if(voiceSession)window.JarvisAndroid.startListening()},450)}
+ else if(!voiceSession){setVoiceState("","TOCA PARA CONVERSAR")}
+};
 window.onJarvisNativeSpeechReady=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ LOCAL ATIVA",true)}};
 window.onJarvisNativeSpeechUnavailable=function(){voiceSession=false;setVoiceState("","VOZ INDISPONÍVEL");addBubble("assistant","O Android não encontrou um serviço de reconhecimento de voz. Podes instalar um serviço compatível nas definições de voz do telefone.")};
 
