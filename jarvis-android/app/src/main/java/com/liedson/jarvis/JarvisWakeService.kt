@@ -31,14 +31,14 @@ class JarvisWakeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_SPEAK_START) { floatingOrb?.speaking = true; floatingOrb?.invalidate(); return START_STICKY }
-        if (intent?.action == ACTION_SPEAK_END) { floatingOrb?.speaking = false; floatingOrb?.invalidate(); return START_STICKY }
         if (intent?.action == ACTION_STOP) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, false).apply()
             stopSelf()
             return START_NOT_STICKY
         }
         startForeground(notificationId, buildNotification())
+        if (intent?.action == ACTION_SPEAK_START) { floatingOrb?.speaking = true; floatingOrb?.invalidate(); return START_STICKY }
+        if (intent?.action == ACTION_SPEAK_END) { floatingOrb?.speaking = false; floatingOrb?.invalidate(); return START_STICKY }
         if (offlineVoice == null) {
             offlineVoice = SherpaOfflineVoice(this, object : SherpaOfflineVoice.Listener {
                 override fun onStatus(message: String) {}
