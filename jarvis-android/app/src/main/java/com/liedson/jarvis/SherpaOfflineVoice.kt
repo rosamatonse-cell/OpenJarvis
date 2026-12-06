@@ -158,7 +158,14 @@ class SherpaOfflineVoice(
             files.add(Triple("Tokens de síntese", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/tokens.txt", File(ttsDir, "tokens.txt")))
         }
         files.forEachIndexed { index, item ->
-            if (!item.third.exists() || item.third.length() < 1000L) {
+            val minimumBytes = when (item.first) {
+                "Whisper encoder" -> 10L * 1024 * 1024
+                "Whisper decoder" -> 50L * 1024 * 1024
+                "Voz portuguesa" -> 30L * 1024 * 1024
+                "Tokens de reconhecimento", "Tokens de síntese" -> 100L * 1024
+                else -> 1000L
+            }
+            if (!item.third.exists() || item.third.length() < minimumBytes) {
                 notifyStatus("A descarregar ${item.first} (${index + 1}/${files.size})…")
                 download(item.second, item.third)
             }
@@ -202,38 +209,63 @@ class SherpaOfflineVoice(
     }
 
     private fun download(url: String, destination: File) {
-        val temp = File(destination.parentFile, destination.name + ".part")
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30000
-            readTimeout = 60000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "JARVIS-Android/1.0")
-        }
-        try {
-            connection.connect()
-            if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("Servidor de modelos respondeu HTTP ${connection.responseCode}")
+        destination.parentFile?.mkdirs()
+        var lastError: Exception? = null
+        for (attempt in 1..4) {
+            val temp = File(destination.parentFile, destination.name + ".part")
+            temp.delete()
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 30000
+                readTimeout = 120000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "JARVIS-Android/1.1")
+                setRequestProperty("Accept-Encoding", "identity")
             }
-            connection.inputStream.use { input ->
-                FileOutputStream(temp).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        if (isClosed) throw InterruptedException("Download interrompido")
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                    }
-                    output.fd.sync()
+            try {
+                connection.connect()
+                if (connection.responseCode !in 200..299) {
+                    throw IllegalStateException("Servidor de modelos respondeu HTTP ${connection.responseCode}")
                 }
+                val expectedLength = connection.contentLengthLong
+                var received = 0L
+                connection.inputStream.use { input ->
+                    FileOutputStream(temp).use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (true) {
+                            if (isClosed) throw InterruptedException("Download interrompido")
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            received += count
+                        }
+                        output.fd.sync()
+                    }
+                }
+                if (received == 0L || (expectedLength > 0L && received != expectedLength)) {
+                    throw IllegalStateException("Download incompleto: recebidos ${received} de ${expectedLength} bytes")
+                }
+                if (!temp.renameTo(destination)) {
+                    destination.delete()
+                    if (!temp.renameTo(destination)) throw IllegalStateException("Não foi possível guardar ${destination.name}")
+                }
+                return
+            } catch (e: Exception) {
+                lastError = e
+                temp.delete()
+                if (isClosed || e is InterruptedException) throw e
+                if (attempt < 4) {
+                    notifyStatus("Ligação interrompida. A tentar novamente (${attempt + 1}/4)…")
+                    try { Thread.sleep(1000L * attempt) } catch (interrupted: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw interrupted
+                    }
+                }
+            } finally {
+                connection.disconnect()
+                temp.delete()
             }
-            if (!temp.renameTo(destination)) {
-                destination.delete()
-                if (!temp.renameTo(destination)) throw IllegalStateException("Não foi possível guardar ${destination.name}")
-            }
-        } finally {
-            connection.disconnect()
-            if (temp.exists()) temp.delete()
         }
+        throw IllegalStateException("Não foi possível descarregar o modelo após 4 tentativas: ${lastError?.message ?: "erro de ligação"}", lastError)
     }
 
     @Synchronized
