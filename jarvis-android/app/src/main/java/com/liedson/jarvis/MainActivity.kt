@@ -23,6 +23,8 @@ class MainActivity : Activity() {
     private var pendingWebPermission: PermissionRequest? = null
     private val micRequestCode = 7102
     private var pendingNativeSpeech = false
+    private var pendingWakeMode = false
+    private var pendingWakeText: String? = null
     private lateinit var offlineVoice: SherpaOfflineVoice
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,6 +32,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(5, 11, 22)
         window.navigationBarColor = Color.rgb(5, 11, 22)
         window.decorView.systemUiVisibility = 0
+        pendingWakeText = intent?.getStringExtra(JarvisWakeService.EXTRA_WAKE_TEXT)
         offlineVoice = SherpaOfflineVoice(this, object : SherpaOfflineVoice.Listener {
             override fun onStatus(message: String) {
                 evaluateJs("window.onJarvisNativeVoiceProgress && window.onJarvisNativeVoiceProgress(" + JSONObject.quote(message) + ")")
@@ -67,6 +70,10 @@ class MainActivity : Activity() {
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
         webView.addJavascriptInterface(JarvisVoiceBridge(), "JarvisAndroid")
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                flushPendingWakeText()
+            }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 if (uri.scheme == "jarvis" && uri.host == "command") { handleNativeUri(uri); return true }
@@ -108,6 +115,38 @@ class MainActivity : Activity() {
         @JavascriptInterface fun startListening() { runOnUiThread { startOfflineListening() } }
         @JavascriptInterface fun stopListening() { runOnUiThread { offlineVoice.stopListening() } }
         @JavascriptInterface fun speak(text: String) { offlineVoice.speak(text) }
+        @JavascriptInterface fun enableWakeWord() { runOnUiThread { enableWakeWordMode() } }
+        @JavascriptInterface fun disableWakeWord() { runOnUiThread { disableWakeWordMode() } }
+    }
+
+    private fun enableWakeWordMode() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeMode = true
+            if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
+            return
+        }
+        getSharedPreferences(JarvisWakeService.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(JarvisWakeService.KEY_ENABLED, true).apply()
+        startWakeService()
+        Toast.makeText(this, "Modo JARVIS ativado. Diz “Jarvis” para chamar o assistente.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun startWakeService() {
+        val serviceIntent = Intent(this, JarvisWakeService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+    }
+
+    private fun disableWakeWordMode() {
+        getSharedPreferences(JarvisWakeService.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(JarvisWakeService.KEY_ENABLED, false).apply()
+        stopService(Intent(this, JarvisWakeService::class.java))
+        Toast.makeText(this, "Ativação por voz desativada.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun flushPendingWakeText() {
+        val text = pendingWakeText ?: return
+        pendingWakeText = null
+        evaluateJs("window.onJarvisWakeCommand && window.onJarvisWakeCommand(" + JSONObject.quote(text) + ")")
     }
 
     private fun startOfflineListening() {
@@ -134,6 +173,11 @@ class MainActivity : Activity() {
                 pending.deny()
                 Toast.makeText(this, "Permite o microfone nas definições para conversar por voz com o JARVIS.", Toast.LENGTH_LONG).show()
             }
+            if (pendingWakeMode) {
+                pendingWakeMode = false
+                if (granted) enableWakeWordMode()
+                else Toast.makeText(this, "É necessário permitir o microfone para ativar a palavra JARVIS.", Toast.LENGTH_LONG).show()
+            }
             if (pendingNativeSpeech) {
                 pendingNativeSpeech = false
                 if (granted) offlineVoice.startListening()
@@ -143,7 +187,21 @@ class MainActivity : Activity() {
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent); setIntent(intent); handleCommand(intent)
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleCommand(intent)
+        pendingWakeText = intent.getStringExtra(JarvisWakeService.EXTRA_WAKE_TEXT)
+        flushPendingWakeText()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val enabled = getSharedPreferences(JarvisWakeService.PREFS, MODE_PRIVATE)
+            .getBoolean(JarvisWakeService.KEY_ENABLED, false)
+        if (enabled) {
+            val resumeIntent = Intent(this, JarvisWakeService::class.java).setAction("com.liedson.jarvis.RESUME_WAKE")
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(resumeIntent) else startService(resumeIntent)
+        }
     }
     private fun handleCommand(intent: Intent?) {
         val uri = intent?.data ?: return
