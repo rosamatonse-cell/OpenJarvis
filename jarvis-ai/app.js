@@ -51,10 +51,16 @@ window.onJarvisNativeSpeechResult=function(spoken){
 };
 window.onJarvisNativeSpeechError=function(code){
  if(!voiceSession)return;
- console.warn("JARVIS native speech error",code);
- setVoiceState("","VOZ PRONTA");setStatus("MICROFONE / VOZ");
- if(code===7||code===6){setTimeout(()=>{if(voiceSession)window.JarvisAndroid.startListening()},700)}
- else{voiceSession=false;addBubble("assistant","O serviço de reconhecimento de voz do Android não respondeu. Verifica se existe um serviço de voz instalado e se o microfone está permitido.")}
+ console.warn("JARVIS Sherpa speech error",code);
+ voiceSession=false;setVoiceState("","VOZ OFFLINE COM ERRO");setStatus("VOZ OFFLINE");
+ addBubble("assistant","O motor de voz offline encontrou um erro. Verifica o microfone e tenta novamente.");
+};
+window.onJarvisNativeVoiceProgress=function(message){
+ if(voiceSession){setVoiceState("connecting",String(message||"A PREPARAR VOZ").toUpperCase());setStatus("SHERPA ONNX",true)}
+};
+window.onJarvisNativeVoiceError=function(message){
+ voiceSession=false;setVoiceState("","VOZ OFFLINE INDISPONÍVEL");setStatus("VOZ OFFLINE");
+ addBubble("assistant",String(message||"Não foi possível iniciar a voz offline."));
 };
 window.onJarvisNativeSpeechStarted=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ LOCAL ATIVA",true)}};
 window.onJarvisNativeSpeechEnded=function(){if(voiceSession&&!busy){setVoiceState("","A PREPARAR…");setTimeout(()=>{if(voiceSession)window.JarvisAndroid.startListening()},450)}};
