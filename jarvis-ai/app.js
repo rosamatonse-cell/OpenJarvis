@@ -1,14 +1,64 @@
 import { Conversation } from "https://cdn.jsdelivr.net/npm/@elevenlabs/client@0.6.2/+esm";
 const $=id=>document.getElementById(id),messagesEl=$("messages"),form=$("chatForm"),promptEl=$("prompt"),orb=$("jarvisOrb"),AGENT_ID="agent_5201m95k4hjeekxamg35ygxnhqzj";
-let history=[],voiceSession=null,busy=false;
+let history=[],voiceSession=null,busy=false,audioContext=null;
 try{history=JSON.parse(localStorage.getItem("jarvis-history")||"[]");if(!Array.isArray(history))history=[]}catch{history=[]}
 function saveHistory(){try{localStorage.setItem("jarvis-history",JSON.stringify(history.slice(-60)))}catch{}}
 function setStatus(label,online=false){const el=$("status");el.innerHTML='<span class="state-light"></span><span>'+label+"</span>";el.classList.toggle("offline",!online)}
 function setVoiceState(state,label){orb.classList.remove("connecting","listening","speaking");if(state)orb.classList.add(state);$("voiceLabel").textContent=label;$("voiceDot").classList.toggle("active",!!state);const captions={connecting:"A estabelecer ligação segura…",listening:"Estou a ouvir-te. Podes falar naturalmente.",speaking:"Estou a responder. Podes interromper-me.",idle:"Olá, Liedson. Toca no núcleo para falar comigo."};$("orbCaption").textContent=captions[state]||captions.idle}
 function addBubble(role,content,persist=true){const value=String(content||"").trim();if(!value)return;const item=document.createElement("article");item.className="message "+role;const avatar=document.createElement("span");avatar.className="message-avatar";avatar.textContent=role==="assistant"?"J":"L";const body=document.createElement("div");body.className="message-content";const author=document.createElement("span");author.className="message-author";author.textContent=role==="assistant"?"JARVIS":"TU";const p=document.createElement("p");p.textContent=value;body.append(author,p);item.append(avatar,body);messagesEl.append(item);messagesEl.scrollTop=messagesEl.scrollHeight;if(persist){history.push({role,content:value});history=history.slice(-60);saveHistory()}}
 function renderHistory(){messagesEl.innerHTML="";if(!history.length){addBubble("assistant","Olá, Liedson. Estou aqui. Podemos conversar sobre qualquer assunto.",false);return}history.forEach(x=>addBubble(x.role==="assistant"?"assistant":"user",x.content,false))}
-async function startVoice(){if(voiceSession){const current=voiceSession;voiceSession=null;setVoiceState("","A terminar conversa…");try{await current.endSession()}catch{}setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true);return}if(!navigator.mediaDevices?.getUserMedia){addBubble("assistant","Este navegador não disponibiliza o microfone. Abre o JARVIS num navegador atualizado e permite o acesso ao microfone.");return}try{setVoiceState("connecting","A LIGAR…");setStatus("A LIGAR VOZ");voiceSession=await Conversation.startSession({agentId:AGENT_ID,connectionType:"webrtc",onConnect:()=>{setVoiceState("listening","A OUVIR-TE");setStatus("VOZ LIGADA",true)},onDisconnect:()=>{voiceSession=null;setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true)},onMessage:event=>{const source=event?.source||event?.role||"ai",message=event?.message||event?.text||event?.content||"";if(typeof message==="string"&&message.trim())addBubble(source==="user"?"user":"assistant",message)},onModeChange:event=>{const mode=event?.mode||"";if(mode==="speaking")setVoiceState("speaking","JARVIS A FALAR");else if(mode==="listening")setVoiceState("listening","A OUVIR-TE")},onError:error=>{console.error("JARVIS voice error",error);voiceSession=null;setVoiceState("","VOZ INDISPONÍVEL");setStatus("VERIFICAR VOZ")}})}catch(error){console.error(error);voiceSession=null;setVoiceState("","TOCA PARA CONVERSAR");setStatus("VERIFICAR MICROFONE");addBubble("assistant","Não consegui iniciar a voz: "+(error?.message||"erro de ligação")+". Confirma a permissão do microfone e tenta novamente.")}}
-orb.addEventListener("click",startVoice);
+async function startVoice(){if(voiceSession){const current=voiceSession;voiceSession=null;setVoiceState("","A terminar conversa…");try{await current.endSession()}catch{}setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true);return}if(!navigator.mediaDevices?.getUserMedia){addBubble("assistant","Este navegador não disponibiliza o microfone. Abre o JARVIS num navegador atualizado e permite o acesso ao microfone.");return}try{setVoiceState("connecting","A LIGAR…");setStatus("A LIGAR VOZ");voiceSession=await Conversation.startSession({agentId:AGENT_ID,connectionType:"webrtc",onConnect:()=>{setVoiceState("listening","A OUVIR-TE");setStatus("VOZ LIGADA",true)},onDisconnect:()=>{voiceSession=null;setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true)},onMessage:event=>{const source=event?.source||event?.role||"ai",message=event?.message||event?.text||event?.content||"";if(typeof message==="string"&&message.trim())addBubble(source==="user"?"user":"assistant",message)},onUserTranscript:event=>{const spoken=event?.message||event?.text||"";if(spoken)runVoiceCommand(spoken)},onModeChange:event=>{const mode=event?.mode||"";if(mode==="speaking")setVoiceState("speaking","JARVIS A FALAR");else if(mode==="listening")setVoiceState("listening","A OUVIR-TE")},onError:error=>{console.error("JARVIS voice error",error);voiceSession=null;setVoiceState("","VOZ INDISPONÍVEL");setStatus("VERIFICAR VOZ")}})}catch(error){console.error(error);voiceSession=null;setVoiceState("","TOCA PARA CONVERSAR");setStatus("VERIFICAR MICROFONE");addBubble("assistant","Não consegui iniciar a voz: "+(error?.message||"erro de ligação")+". Confirma a permissão do microfone e tenta novamente.")}}
+
+const appTargets={
+ whatsapp:{url:"whatsapp://",fallback:"https://www.whatsapp.com/"},
+ youtube:{url:"vnd.youtube://",fallback:"https://www.youtube.com/"},
+ google:{url:"https://www.google.com/",fallback:"https://www.google.com/"},
+ chrome:{url:"googlechrome://",fallback:"https://www.google.com/chrome/"},
+ maps:{url:"geo:0,0?q=",fallback:"https://maps.google.com/"},
+ mapa:{url:"geo:0,0?q=",fallback:"https://maps.google.com/"},
+ gmail:{url:"googlegmail://",fallback:"https://mail.google.com/"},
+ telefone:{url:"tel:",fallback:""},
+ camera:{url:"intent:#Intent;action=android.media.action.IMAGE_CAPTURE;end",fallback:""}
+};
+function launchApp(name){
+ const key=name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+ const target=appTargets[key];if(!target)return false;
+ addBubble("assistant","A tentar abrir "+name+" no teu Android.");
+ if(target.url.startsWith("http")){window.open(target.url,"_blank","noopener");return true}
+ const fallback=target.fallback;
+ let finished=false;
+ const timer=setTimeout(()=>{if(!finished&&fallback)window.open(fallback,"_blank","noopener")},900);
+ try{location.href=target.url;finished=true;clearTimeout(timer)}catch{clearTimeout(timer);if(fallback)window.open(fallback,"_blank","noopener")}
+ return true;
+}
+function generateImage(prompt){
+ const clean=prompt.replace(/^(cria|crie|gera|gere|faz|faca|faz-me|cria-me)\s+(uma\s+)?(imagem|foto|fotografia|desenho)\s*(de|do|da)?\s*/i,"").trim();
+ if(!clean){addBubble("assistant","Diz: cria uma imagem de um carro futurista, por exemplo.");return}
+ openTool("GERAÇÃO DE IMAGEM",'<div class="tool-results"><p id="imageStatus">A preparar a imagem…</p><img id="generatedImage" alt="Imagem gerada pelo JARVIS" style="display:none;width:100%;max-width:520px;border-radius:16px"><a id="imageOpen" class="result-link" target="_blank" rel="noopener" style="display:none">Abrir imagem</a></div>');
+ const url="https://image.pollinations.ai/prompt/"+encodeURIComponent(clean)+"?width=1024&height=1024&nologo=true&safe=true";
+ const img=$("generatedImage");img.onload=()=>{$("imageStatus").textContent="Imagem criada.";img.style.display="block";$("imageOpen").href=url;$("imageOpen").style.display="block";addBubble("assistant","A imagem está pronta. Já a mostrei no painel.")};
+ img.onerror=()=>{$("imageStatus").textContent="O serviço gratuito de imagens não respondeu. Tenta novamente mais tarde.";addBubble("assistant","Não consegui gerar a imagem neste momento. O serviço gratuito de geração está indisponível.")};
+ img.src=url;
+}
+function runVoiceCommand(raw){
+ const text=String(raw).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+ const imageMatch=text.match(/(?:jarvis[, ]*)?(?:cria|crie|gera|gere|faz|faca)(?:-me)?\s+(?:uma\s+)?(?:imagem|foto|fotografia|desenho)\s*(?:de|do|da)?\s*(.+)/);
+ if(imageMatch){generateImage(imageMatch[1]);return}
+ const openMatch=text.match(/(?:jarvis[, ]*)?(?:abre|abrir|inicia|iniciar|abre-me)\s+(?:a\s+|o\s+)?(whatsapp|youtube|google|chrome|gmail|mapas|mapa|camera|telefone)/);
+ if(openMatch){launchApp(openMatch[1]);return}
+}
+function boostVoiceOutput(){
+ const attach=el=>{
+  if(el.dataset.jarvisAudioBoost)return;el.dataset.jarvisAudioBoost="1";
+  try{if(!audioContext)audioContext=new (window.AudioContext||window.webkitAudioContext)();
+   const source=audioContext.createMediaElementSource(el),gain=audioContext.createGain();gain.gain.value=1.8;source.connect(gain);gain.connect(audioContext.destination);audioContext.resume().catch(()=>{});
+  }catch(error){console.warn("JARVIS audio boost unavailable:",error);el.volume=1}
+ };
+ document.querySelectorAll("audio").forEach(attach);
+ new MutationObserver(()=>document.querySelectorAll("audio").forEach(attach)).observe(document.documentElement,{childList:true,subtree:true});
+}
+orb.addEventListener("click",()=>{boostVoiceOutput();startVoice()});
+
 async function sendText(message){const prompt=message.trim();if(busy||!prompt)return;const prior=history.slice(-12);addBubble("user",prompt);promptEl.value="";promptEl.style.height="auto";busy=true;const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.")}catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".")}finally{busy=false}}
 form.addEventListener("submit",e=>{e.preventDefault();sendText(promptEl.value)});promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,100)+"px"});
 $("clearBtn").addEventListener("click",()=>{if(!confirm("Queres apagar o histórico desta conversa neste dispositivo?"))return;history=[];saveHistory();renderHistory()});
