@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <queries>
         <package android:name="com.whatsapp"/>
         <package android:name="com.google.android.youtube"/>
@@ -19,6 +20,10 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true">
+        <service
+            android:name=".JarvisWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
