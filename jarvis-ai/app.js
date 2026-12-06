@@ -52,15 +52,15 @@ function generateImage(prompt){
  img.src=url;
 }
 function runVoiceCommand(raw){
- const text=String(raw).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim();
+ const text=String(raw).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
  if(!text)return;
  const now=Date.now();if(text===lastVoiceCommand&&now-lastVoiceCommandAt<2500)return;lastVoiceCommand=text;lastVoiceCommandAt=now;
- if(/\\b(desligar|desliga|desligue|apagar|desative)\\b/.test(text)&&/\\b(celular|telefone|telemovel|aparelho|dispositivo)\\b/.test(text)){
+ if(/\b(desligar|desliga|desligue|apagar|desative)\b/.test(text)&&/\b(celular|telefone|telemovel|aparelho|dispositivo)\b/.test(text)){
    nativeCommand("power_off");return;
  }
- const imageMatch=text.match(/(?:jarvis[, ]*)?(?:cria|crie|gera|gere|faz|faca|desenha|desenhe)(?:-me)?\\s+(?:(?:uma|um)\\s+)?(?:imagem|foto|fotografia|desenho)\\s*(?:de|do|da)?\\s*(.+)/);
+ const imageMatch=text.match(/(?:jarvis[, ]*)?(?:cria|crie|gera|gere|faz|faca|desenha|desenhe)(?:-me)?\s+(?:(?:uma|um)\s+)?(?:imagem|foto|fotografia|desenho)\s*(?:de|do|da)?\s*(.+)/);
  if(imageMatch){generateImage(imageMatch[1]);return}
- const openMatch=text.match(/(?:jarvis[, ]*)?(?:abre|abrir|inicia|iniciar|abre-me)\\s+(?:(?:a|o|aplicacao|app)\\s+)?(whatsapp|youtube|google|chrome|gmail|mapas|mapa|camera|telefone)/);
+ const openMatch=text.match(/(?:jarvis[, ]*)?(?:abre|abrir|inicia|iniciar|abre-me)\s+(?:(?:a|o|aplicacao|app)\s+)?(whatsapp|youtube|google|chrome|gmail|mapas|mapa|camera|telefone)/);
  if(openMatch){launchApp(openMatch[1]);return}
 }
 function boostVoiceOutput(){
