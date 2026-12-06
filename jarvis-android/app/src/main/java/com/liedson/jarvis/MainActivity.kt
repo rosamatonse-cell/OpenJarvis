@@ -137,7 +137,7 @@ class MainActivity : Activity() {
             if (pendingNativeSpeech) {
                 pendingNativeSpeech = false
                 if (granted) offlineVoice.startListening()
-                else evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError("Permite o microfone para usar a voz offline.")")
+                else evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" + JSONObject.quote("Permite o microfone para usar a voz offline.") + ")")
             }
         }
     }
