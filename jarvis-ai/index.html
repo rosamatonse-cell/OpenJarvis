@@ -3,65 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5faff">
+  <meta name="theme-color" content="#071426">
   <meta name="description" content="JARVIS AI — assistente pessoal de Liedson Frank Cuna">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
-  <title>JARVIS AI — Liedson</title>
+  <title>JARVIS AI</title>
 </head>
 <body>
   <main class="app">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="JARVIS AI início"><span class="brand-mark">J</span><span><strong>JARVIS AI</strong><small>PERSONAL INTELLIGENCE</small></span></a>
-      <span id="status" class="status"><i></i> A ligar</span>
+      <a class="brand" href="/" aria-label="JARVIS AI"><span class="brand-mark">J</span><span><strong>JARVIS</strong><small>PERSONAL AI</small></span></a>
+      <span id="status" class="status"><i></i> A iniciar</span>
     </header>
 
     <section class="hero">
-      <div class="orb-stage">
-        <div class="orb" id="jarvisOrb" aria-label="Esfera inteligente do JARVIS">
-          <span class="orb-halo halo-a"></span><span class="orb-halo halo-b"></span>
-          <span class="orb-core"></span>
-          <div class="orb-face" aria-hidden="true">
-            <div class="eyes"><span class="eye"><i></i></span><span class="eye"><i></i></span></div>
-            <div class="mouth"></div>
-          </div>
-          <span class="spark spark-one"></span><span class="spark spark-two"></span><span class="spark spark-three"></span>
-          <elevenlabs-convai agent-id="agent_5201m95k4hjeekxamg35ygxnhqzj"></elevenlabs-convai>
-        </div>
-      </div>
-      <div class="hero-copy">
-        <p class="eyebrow">O TEU ASSISTENTE PESSOAL</p>
-        <h1>Olá, Liedson<span>.</span></h1>
-        <p class="sub" id="orbCaption">Estou pronto. Toca na esfera para começares a falar.</p>
-        <div class="voice-hint"><span class="pulse-dot"></span><span>VOZ EM TEMPO REAL · ELEVENLABS</span></div>
-      </div>
+      <p class="eyebrow">SISTEMA PESSOAL DE INTELIGÊNCIA</p>
+      <h1>À tua disposição, Liedson.</h1>
+      <p class="subtitle" id="orbCaption">Toca no núcleo para iniciar uma conversa.</p>
+      <button id="jarvisOrb" class="orb-button" type="button" aria-label="Iniciar conversa por voz">
+        <span class="orb-rings"></span><span class="orb-rings second"></span>
+        <span class="orb-core"><span class="orb-face"><i></i><i></i><b></b></span></span>
+        <span class="orb-glint"></span>
+      </button>
+      <div class="voice-state"><span id="voiceDot"></span><span id="voiceLabel">VOZ EM ESPERA</span></div>
     </section>
 
-    <section class="workspace">
-      <div class="section-heading"><div><span class="eyebrow">CONVERSA</span><h2>Fala com o JARVIS</h2></div><span class="secure-label">● PRIVADO NESTE DISPOSITIVO</span></div>
-      <div class="chat-panel" aria-label="Conversa por texto com JARVIS">
-        <div id="messages" class="messages" aria-live="polite">
-          <article class="bubble assistant"><b>JARVIS</b><p>Olá, Liedson! Posso ajudar-te com perguntas, explicações, matemática, tecnologia, programação, ideias e muito mais.</p></article>
-        </div>
-        <div id="attachment" class="attachment" hidden></div>
-        <form id="chatForm" class="composer">
-          <label class="attach" title="Anexar imagem" aria-label="Anexar imagem">＋<input id="imageInput" type="file" accept="image/*" hidden></label>
-          <textarea id="prompt" rows="1" placeholder="Escreve uma mensagem..." aria-label="Mensagem para JARVIS"></textarea>
-          <button id="mic" type="button" class="icon-btn" aria-label="Ditado por voz">🎙</button>
-          <button class="send" type="submit" aria-label="Enviar mensagem">➤</button>
-        </form>
-        <div class="hint">Enter para enviar · Shift + Enter para nova linha</div>
+    <section class="conversation">
+      <div class="conversation-head"><div><span class="eyebrow">HISTÓRICO</span><h2>Conversa</h2></div><button id="clearBtn" class="clear" type="button">Limpar</button></div>
+      <div id="messages" class="messages" aria-live="polite">
+        <article class="bubble assistant"><b>JARVIS</b><p>Olá, Liedson. Estou pronto para conversar contigo. Toca no núcleo azul para começares a falar ou escreve uma mensagem abaixo.</p></article>
       </div>
+      <form id="chatForm" class="composer">
+        <textarea id="prompt" rows="1" placeholder="Escreve ao JARVIS..." aria-label="Mensagem para JARVIS"></textarea>
+        <button class="send" type="submit" aria-label="Enviar mensagem">➤</button>
+      </form>
+      <p class="footnote">Conversa por voz e mensagens · Criado por Liedson Frank Cuna</p>
     </section>
-
-    <section class="tools">
-      <button id="searchBtn" class="tool"><span class="tool-icon">⌕</span><span><b>Pesquisa web</b><small>Encontrar informação atual</small></span><span class="tool-arrow">›</span></button>
-      <button id="speakToggle" class="tool"><span class="tool-icon">◖</span><span><b>Leitura de respostas</b><small id="voiceState">Voz do dispositivo desligada</small></span><span class="tool-arrow">›</span></button>
-      <button id="clearBtn" class="tool"><span class="tool-icon">↺</span><span><b>Limpar conversa</b><small>Histórico deste dispositivo</small></span><span class="tool-arrow">›</span></button>
-    </section>
-    <footer><strong>JARVIS AI</strong><span>CRIADO POR LIEDSON FRANK CUNA</span></footer>
   </main>
-  <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
-  <script src="/app.js" defer></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>
