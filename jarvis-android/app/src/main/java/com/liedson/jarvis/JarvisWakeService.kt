@@ -62,7 +62,7 @@ class JarvisWakeService : Service() {
                         handler.postDelayed({ resumeListening() }, 250)
                     }
                 }
-            })
+            }, loadTtsForListening = false)
         }
         if (!waitingForWake) resumeListening()
         return START_STICKY
