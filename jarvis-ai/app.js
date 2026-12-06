@@ -123,7 +123,7 @@ function runVoiceCommand(raw){
  }
  const imageMatch=text.match(/(?:jarvis[, ]*)?(?:cria|crie|gera|gere|faz|faca|desenha|desenhe)(?:-me)?\s+(?:(?:uma|um)\s+)?(?:imagem|foto|fotografia|desenho)\s*(?:de|do|da)?\s*(.+)/);
  if(imageMatch){generateImage(imageMatch[1]);return}
- const channelMatch=text.match(/(?:abre|abrir|inicia|iniciar)\s+(?:(?:o|a|meu|minha)\s+)*(?:canal(?:\s+do\s+youtube)?|youtube\s+studio|studio\s+do\s+youtube)/);
+ const channelMatch=text.match(/(?:jarvis[, ]*)?(?:abre|abrir|inicia|iniciar)\s+(?:(?:o|a|meu|minha)\s+)*(?:canal(?:\s+do\s+youtube)?|youtube\s+studio|studio\s+do\s+youtube)/);
  if(channelMatch){const studio=/studio/.test(channelMatch[0]);window.open(studio?"https://studio.youtube.com/":"https://www.youtube.com/channel/UCF6A7RLPwy2fk3NyNf_dyuA","_blank","noopener");return}
  const openMatch=text.match(/(?:jarvis[, ]*)?(?:abre|abrir|inicia|iniciar|abre-me)\s+(?:(?:a|o|aplicacao|app)\s+)?(whatsapp|youtube|google|chrome|gmail|mapas|mapa|camera|telefone)/);
  if(openMatch){launchApp(openMatch[1]);return}
