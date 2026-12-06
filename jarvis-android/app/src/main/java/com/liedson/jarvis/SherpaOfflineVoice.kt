@@ -8,9 +8,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
-import com.github.csukuangfj.piper.phonemize.PiperPhonemize
 import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
@@ -96,15 +94,6 @@ class SherpaOfflineVoice(
                     initializeTts()
                 }
                 val engine = tts ?: throw IllegalStateException("Motor de voz ainda não está pronto")
-                val language = engine.lang().ifBlank { "pt-pt" }
-                val phonemizer = PiperPhonemize.text(clean, language)
-                    ?: throw IllegalStateException("Não foi possível converter o texto para fala")
-                val phonemes = try {
-                    Array(phonemizer.numSentences) { index -> phonemizer.getPhonemes(index) }
-                } finally {
-                    phonemizer.close()
-                }
-                val generation = GenerationConfig(phonemeCodepoints = phonemes)
                 val rate = engine.sampleRate()
                 val minBuffer = AudioTrack.getMinBufferSize(
                     rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT
@@ -129,7 +118,7 @@ class SherpaOfflineVoice(
                 try {
                     track.setVolume(1.0f)
                     track.play()
-                    engine.generateWithConfigAndCallback("", generation) { samples ->
+                    engine.generateWithCallback(clean, 0, 1.0f) { samples ->
                         track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                         1
                     }
@@ -233,7 +222,6 @@ class SherpaOfflineVoice(
     @Synchronized
     private fun initializeTts() {
         if (tts != null) return
-        PiperPhonemize.initialize()
         val ttsModel = OfflineTtsVitsModelConfig(
             model = File(ttsDir, "pt_PT-tugao-medium.onnx").absolutePath,
             tokens = File(ttsDir, "tokens.txt").absolutePath
