@@ -20,6 +20,9 @@ import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -151,10 +154,42 @@ class SherpaOfflineVoice(
                 download(item.second, item.third)
             }
         }
+        ensureEspeakData()
         if (File(asrDir, "tiny-encoder.int8.onnx").length() < 1_000_000L ||
             File(asrDir, "tiny-decoder.int8.onnx").length() < 10_000_000L ||
             File(ttsDir, "pt_PT-tugao-medium.onnx").length() < 10_000_000L
         ) throw IllegalStateException("Um dos modelos descarregados está incompleto")
+    }
+
+    private fun ensureEspeakData() {
+        val dataDir = File(ttsDir, "espeak-ng-data")
+        if (File(dataDir, "lang").exists() && File(dataDir, "voices").exists()) return
+        val archive = File(ttsDir, "espeak-ng-data.tar.bz2")
+        notifyStatus("A preparar os dados de pronúncia do português…")
+        download("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2", archive)
+        val root = ttsDir.canonicalFile
+        FileInputStream(archive).use { fileInput ->
+            BZip2CompressorInputStream(fileInput).use { bzip ->
+                TarArchiveInputStream(bzip).use { tar ->
+                    while (true) {
+                        val entry = tar.nextTarEntry ?: break
+                        val output = File(ttsDir, entry.name).canonicalFile
+                        if (!output.path.startsWith(root.path + File.separator) && output != root) {
+                            throw IllegalStateException("Caminho inválido no pacote de voz")
+                        }
+                        if (entry.isDirectory) output.mkdirs()
+                        else {
+                            output.parentFile?.mkdirs()
+                            FileOutputStream(output).use { out -> tar.copyTo(out) }
+                        }
+                    }
+                }
+            }
+        }
+        archive.delete()
+        if (!File(dataDir, "lang").exists() || !File(dataDir, "voices").exists()) {
+            throw IllegalStateException("Os dados de pronúncia ficaram incompletos")
+        }
     }
 
     private fun download(url: String, destination: File) {
@@ -174,7 +209,7 @@ class SherpaOfflineVoice(
                 FileOutputStream(temp).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        if (isClosed || !running.get()) throw InterruptedException("Download interrompido")
+                        if (isClosed) throw InterruptedException("Download interrompido")
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
@@ -224,7 +259,8 @@ class SherpaOfflineVoice(
         if (tts != null) return
         val ttsModel = OfflineTtsVitsModelConfig(
             model = File(ttsDir, "pt_PT-tugao-medium.onnx").absolutePath,
-            tokens = File(ttsDir, "tokens.txt").absolutePath
+            tokens = File(ttsDir, "tokens.txt").absolutePath,
+            dataDir = File(ttsDir, "espeak-ng-data").absolutePath
         )
         tts = OfflineTts(
             config = OfflineTtsConfig(
