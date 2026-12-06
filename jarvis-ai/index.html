@@ -1,45 +1,10 @@
 <!doctype html>
-<html lang="pt">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#071426">
-  <meta name="description" content="JARVIS AI — assistente pessoal de Liedson Frank Cuna">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/style.css">
-  <title>JARVIS AI</title>
-</head>
-<body>
-  <main class="app">
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="JARVIS AI"><span class="brand-mark">J</span><span><strong>JARVIS</strong><small>PERSONAL AI</small></span></a>
-      <span id="status" class="status"><i></i> A iniciar</span>
-    </header>
-
-    <section class="hero">
-      <p class="eyebrow">SISTEMA PESSOAL DE INTELIGÊNCIA</p>
-      <h1>À tua disposição, Liedson.</h1>
-      <p class="subtitle" id="orbCaption">Toca no núcleo para iniciar uma conversa.</p>
-      <button id="jarvisOrb" class="orb-button" type="button" aria-label="Iniciar conversa por voz">
-        <span class="orb-rings"></span><span class="orb-rings second"></span>
-        <span class="orb-core"><span class="orb-face"><i></i><i></i><b></b></span></span>
-        <span class="orb-glint"></span>
-      </button>
-      <div class="voice-state"><span id="voiceDot"></span><span id="voiceLabel">VOZ EM ESPERA</span></div>
-    </section>
-
-    <section class="conversation">
-      <div class="conversation-head"><div><span class="eyebrow">HISTÓRICO</span><h2>Conversa</h2></div><button id="clearBtn" class="clear" type="button">Limpar</button></div>
-      <div id="messages" class="messages" aria-live="polite">
-        <article class="bubble assistant"><b>JARVIS</b><p>Olá, Liedson. Estou pronto para conversar contigo. Toca no núcleo azul para começares a falar ou escreve uma mensagem abaixo.</p></article>
-      </div>
-      <form id="chatForm" class="composer">
-        <textarea id="prompt" rows="1" placeholder="Escreve ao JARVIS..." aria-label="Mensagem para JARVIS"></textarea>
-        <button class="send" type="submit" aria-label="Enviar mensagem">➤</button>
-      </form>
-      <p class="footnote">Conversa por voz e mensagens · Criado por Liedson Frank Cuna</p>
-    </section>
-  </main>
-  <script type="module" src="/app.js"></script>
-</body>
-</html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#050b16"><meta name="description" content="JARVIS AI — assistente pessoal de Liedson Frank Cuna"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css"><title>JARVIS — Personal Intelligence</title></head>
+<body><div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><main class="shell">
+<header class="topbar"><a class="identity" href="/" aria-label="JARVIS início"><span class="identity-symbol">J</span><span class="identity-copy"><strong>J.A.R.V.I.S.</strong><small>PERSONAL INTELLIGENCE</small></span></a><div class="system-state" id="status"><span class="state-light"></span><span>SISTEMA A INICIAR</span></div></header>
+<section class="stage" aria-label="Assistente JARVIS"><div class="stage-heading"><p class="overline">ASSISTENTE PESSOAL</p><h1>À tua disposição<span>.</span></h1><p class="stage-subtitle" id="orbCaption">Olá, Liedson. Toca no núcleo para falar comigo.</p></div>
+<button class="core-control" id="jarvisOrb" type="button" aria-label="Iniciar conversa por voz"><span class="core-aura"></span><span class="core-orbit orbit-a"></span><span class="core-orbit orbit-b"></span><span class="core-shell"><span class="core-shine"></span><span class="face"><span class="eye eye-left"><i></i></span><span class="eye eye-right"><i></i></span><span class="mouth"></span></span><span class="core-scan"></span></span><span class="core-particle particle-a"></span><span class="core-particle particle-b"></span></button>
+<div class="voice-indicator"><span class="voice-led" id="voiceDot"></span><span id="voiceLabel">TOCA PARA CONVERSAR</span></div><p class="voice-hint">CONVERSA NATURAL · VOZ E TEXTO</p></section>
+<section class="chat-panel" aria-label="Conversa"><div class="chat-topline"><div class="chat-title"><span class="chat-presence"></span><span>CONVERSA</span></div><button id="clearBtn" class="clear-button" type="button" title="Limpar conversa">Limpar</button></div>
+<div id="messages" class="messages" aria-live="polite"><article class="message assistant"><span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>Olá, Liedson. Estou aqui. Podemos conversar sobre qualquer assunto.</p></div></article></div>
+<form id="chatForm" class="composer"><textarea id="prompt" rows="1" placeholder="Escreve uma mensagem ao JARVIS…" aria-label="Mensagem para JARVIS"></textarea><button class="send-button" type="submit" aria-label="Enviar mensagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-6-8-2Z"/><path d="m12 14 8-10"/></svg></button></form><div class="chat-footer"><span>JARVIS AI</span><span>CRIADO POR LIEDSON FRANK CUNA</span></div></section><footer class="bottom-note">INTELIGÊNCIA · CONVERSAÇÃO · CONTROLO</footer></main><script type="module" src="/app.js"></script></body></html>
