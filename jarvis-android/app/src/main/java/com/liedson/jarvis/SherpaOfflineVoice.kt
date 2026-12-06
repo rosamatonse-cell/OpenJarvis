@@ -153,7 +153,7 @@ class SherpaOfflineVoice(
             Triple("Whisper encoder", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx", File(asrDir, "tiny-encoder.int8.onnx")),
             Triple("Whisper decoder", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-decoder.int8.onnx", File(asrDir, "tiny-decoder.int8.onnx")),
             Triple("Tokens de reconhecimento", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt", File(asrDir, "tiny-tokens.txt")),
-            Triple("Voz portuguesa", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/pt_PT-tug%C3%A3o-medium.onnx", File(ttsDir, "pt_PT-tugao-medium.onnx")),
+            Triple("Voz portuguesa", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/pt_PT-tugao-medium.onnx", File(ttsDir, "pt_PT-tugao-medium.onnx")),
             Triple("Tokens de síntese", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/tokens.txt", File(ttsDir, "tokens.txt"))
         )
         files.forEachIndexed { index, item ->
