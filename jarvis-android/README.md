@@ -14,3 +14,6 @@ The user must explicitly enable **JARVIS — Controlo autorizado do telefone** i
 GitHub Actions builds a debug APK when files in this directory change. Download it from the workflow run's Artifacts section.
 
 This companion is a small native bridge based on the Android integration approach studied in [judejulius/jarvis](https://github.com/judejulius/jarvis). It is not a copy of that project's full application.
+
+
+The repository workflow at `.github/workflows/jarvis-android.yml` builds this module on GitHub Actions whenever this directory changes.
