@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),messagesEl=$("messages"),form=$("chatForm"),promptEl=$("prompt"),orb=$("jarvisOrb"),AGENT_ID="agent_5201m95k4hjeekxamg35ygxnhqzj";
+const $=id=>document.getElementById(id),messagesEl=$("messages"),form=$("chatForm"),promptEl=$("prompt"),orb=$("jarvisOrb");
 let history=[],voiceSession=false,busy=false,audioContext=null,recognition=null;
 try{history=JSON.parse(localStorage.getItem("jarvis-history")||"[]");if(!Array.isArray(history))history=[]}catch{history=[]}
 function saveHistory(){try{localStorage.setItem("jarvis-history",JSON.stringify(history.slice(-60)))}catch{}}
@@ -24,7 +24,7 @@ function startBrowserListening(){
  try{
   recognition=new Speech();recognition.lang="pt-PT";recognition.interimResults=false;recognition.maxAlternatives=1;recognition.continuous=false;
   recognition.onstart=()=>{setVoiceState("listening","A OUVIR-TE");setStatus("MICROFONE ATIVO",true)};
-  recognition.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript||"";if(spoken){addBubble("user",spoken);sendText(spoken)}};
+  recognition.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript||"";if(spoken)sendText(spoken)};
   recognition.onerror=e=>{console.warn("JARVIS browser speech:",e.error);if(e.error!=="no-speech"&&e.error!=="aborted"){voiceSession=false;setVoiceState("","VOZ INDISPONÍVEL");addBubble("assistant","O reconhecimento de voz não está disponível neste momento.")}};
   recognition.onend=()=>{recognition=null;if(voiceSession&&!busy){setVoiceState("","A PREPARAR VOZ…");setTimeout(()=>{if(voiceSession)startBrowserListening()},350)}else if(!voiceSession)setVoiceState("","TOCA PARA CONVERSAR")};
   recognition.start();
@@ -47,7 +47,7 @@ function startVoice(){
 }
 window.onJarvisNativeSpeechResult=function(spoken){
  const text=String(spoken||"").trim();if(!text||!voiceSession)return;
- setVoiceState("","A PROCESSAR…");addBubble("user",text);sendText(text);
+ setVoiceState("","A PROCESSAR…");sendText(text);
 };
 window.onJarvisNativeSpeechError=function(code){
  if(!voiceSession)return;
