@@ -137,7 +137,10 @@ class JarvisWakeService : Service() {
         handler.removeCallbacksAndMessages(null)
         offlineVoice?.shutdown()
         offlineVoice = null
-        floatingOrb?.let { view -> runCatching { windowManager?.removeView(view) } }
+        val orbToRemove = floatingOrb
+        if (orbToRemove != null) {
+            try { windowManager?.removeView(orbToRemove) } catch (_: Exception) { }
+        }
         floatingOrb = null
         windowManager = null
         super.onDestroy()
