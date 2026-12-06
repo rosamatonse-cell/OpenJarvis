@@ -36,7 +36,8 @@ import kotlin.math.sqrt
  */
 class SherpaOfflineVoice(
     context: Context,
-    private val listener: Listener
+    private val listener: Listener,
+    private val loadTtsForListening: Boolean = true
 ) {
     interface Listener {
         fun onStatus(message: String)
@@ -67,9 +68,10 @@ class SherpaOfflineVoice(
         setupExecutor.execute {
             try {
                 notifyStatus("A preparar voz offline…")
-                ensureModels()
+                ensureModels(includeTts = loadTtsForListening)
                 if (!running.get() || isClosed) return@execute
-                initializeEngines()
+                initializeRecognizer()
+                if (loadTtsForListening) initializeTts()
                 beginCapture()
             } catch (e: Exception) {
                 running.set(false)
@@ -93,7 +95,7 @@ class SherpaOfflineVoice(
             try {
                 if (tts == null) {
                     notifyStatus("A preparar a voz portuguesa offline…")
-                    ensureModels()
+                    ensureModels(includeTts = true)
                     initializeTts()
                 }
                 val engine = tts ?: throw IllegalStateException("Motor de voz ainda não está pronto")
@@ -137,27 +139,29 @@ class SherpaOfflineVoice(
         }
     }
 
-    private fun ensureModels() {
+    private fun ensureModels(includeTts: Boolean = true) {
         modelRoot.mkdirs()
         asrDir.mkdirs()
         ttsDir.mkdirs()
-        val files = listOf(
+        val files = mutableListOf(
             Triple("Whisper encoder", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx", File(asrDir, "tiny-encoder.int8.onnx")),
             Triple("Whisper decoder", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-decoder.int8.onnx", File(asrDir, "tiny-decoder.int8.onnx")),
-            Triple("Tokens de reconhecimento", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt", File(asrDir, "tiny-tokens.txt")),
-            Triple("Voz portuguesa", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/pt_PT-tugao-medium.onnx", File(ttsDir, "pt_PT-tugao-medium.onnx")),
-            Triple("Tokens de síntese", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/tokens.txt", File(ttsDir, "tokens.txt"))
+            Triple("Tokens de reconhecimento", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt", File(asrDir, "tiny-tokens.txt"))
         )
+        if (includeTts) {
+            files.add(Triple("Voz portuguesa", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/pt_PT-tugao-medium.onnx", File(ttsDir, "pt_PT-tugao-medium.onnx")))
+            files.add(Triple("Tokens de síntese", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/tokens.txt", File(ttsDir, "tokens.txt")))
+        }
         files.forEachIndexed { index, item ->
             if (!item.third.exists() || item.third.length() < 1000L) {
                 notifyStatus("A descarregar ${item.first} (${index + 1}/${files.size})…")
                 download(item.second, item.third)
             }
         }
-        ensureEspeakData()
+        if (includeTts) ensureEspeakData()
         if (File(asrDir, "tiny-encoder.int8.onnx").length() < 1_000_000L ||
             File(asrDir, "tiny-decoder.int8.onnx").length() < 10_000_000L ||
-            File(ttsDir, "pt_PT-tugao-medium.onnx").length() < 10_000_000L
+            (includeTts && File(ttsDir, "pt_PT-tugao-medium.onnx").length() < 10_000_000L)
         ) throw IllegalStateException("Um dos modelos descarregados está incompleto")
     }
 
@@ -228,7 +232,7 @@ class SherpaOfflineVoice(
     }
 
     @Synchronized
-    private fun initializeEngines() {
+    private fun initializeRecognizer() {
         if (recognizer == null) {
             notifyStatus("A carregar reconhecimento de voz offline…")
             val asr = OfflineModelConfig(
@@ -251,7 +255,6 @@ class SherpaOfflineVoice(
                 )
             )
         }
-        initializeTts()
     }
 
     @Synchronized
