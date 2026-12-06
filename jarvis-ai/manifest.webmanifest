@@ -1,0 +1,10 @@
+{
+  "name": "JARVIS AI — Liedson Frank Cuna",
+  "short_name": "JARVIS AI",
+  "description": "Assistente pessoal de inteligência artificial",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7faff",
+  "theme_color": "#f7faff",
+  "icons": []
+}
