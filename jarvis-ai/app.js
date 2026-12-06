@@ -4,13 +4,20 @@ const form = $("chatForm");
 const promptEl = $("prompt");
 const imageInput = $("imageInput");
 const attachment = $("attachment");
+const orb = $("jarvisOrb");
 let history = [];
 let imageData = "";
-let speakEnabled = true;
+let speakEnabled = false;
 let busy = false;
 
 try { history = JSON.parse(localStorage.getItem("jarvis-history") || "[]"); } catch {}
 function save() { localStorage.setItem("jarvis-history", JSON.stringify(history.slice(-40))); }
+function setOrbState(state) {
+  orb.classList.remove("thinking","listening","speaking","happy");
+  if (state) orb.classList.add(state);
+  const captions = {thinking:"Estou a pensar...",listening:"Estou a ouvir-te...",speaking:"Estou a falar contigo.",happy:"Gosto de conversar contigo."};
+  $("orbCaption").textContent = captions[state] || "Estou aqui. Fala comigo e vamos descobrir coisas novas.";
+}
 function addBubble(role, content) {
   const item = document.createElement("article");
   item.className = "bubble " + role;
@@ -24,7 +31,7 @@ function addBubble(role, content) {
 }
 function renderHistory() {
   messagesEl.innerHTML = "";
-  if (!history.length) addBubble("assistant", "Olá, Liedson. Sou o teu assistente. Podes escrever ou usar o microfone para falar comigo.");
+  if (!history.length) addBubble("assistant", "Olá, Liedson! Posso ajudar com perguntas, explicações, matemática, tecnologia, programação e muito mais. Para falares comigo por voz, abre a conversa ElevenLabs no canto inferior.");
   history.forEach(m => addBubble(m.role, m.content));
 }
 function setStatus(text, online) {
@@ -45,6 +52,8 @@ function speak(text) {
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "pt-PT";
   utterance.rate = 1;
+  utterance.onstart = () => setOrbState("speaking");
+  utterance.onend = () => setOrbState("happy");
   speechSynthesis.speak(utterance);
 }
 function setBusy(value) {
@@ -52,6 +61,7 @@ function setBusy(value) {
   $("mic").disabled = value;
   document.querySelector(".send").disabled = value;
   document.querySelector(".send").textContent = value ? "…" : "➤";
+  if (value) setOrbState("thinking");
 }
 async function sendMessage(message) {
   if (busy || (!message.trim() && !imageData)) return;
@@ -83,9 +93,11 @@ async function sendMessage(message) {
     save();
     addBubble("assistant", reply);
     speak(reply);
+    if (!speakEnabled) setOrbState("happy");
   } catch (error) {
     waiting.remove();
     addBubble("assistant", "Não consegui concluir: " + error.message);
+    setOrbState("");
   } finally { setBusy(false); }
 }
 form.addEventListener("submit", e => { e.preventDefault(); sendMessage(promptEl.value); });
@@ -111,17 +123,19 @@ imageInput.addEventListener("change", () => {
 });
 $("mic").addEventListener("click", () => {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { addBubble("assistant", "O reconhecimento de voz não está disponível neste navegador. Experimenta o Chrome no Android."); return; }
+  if (!SpeechRecognition) { addBubble("assistant", "Para conversa por voz natural, usa o botão ElevenLabs no canto inferior. O ditado deste navegador não está disponível."); return; }
   const recognition = new SpeechRecognition();
   recognition.lang = "pt-PT";
   recognition.interimResults = false;
-  recognition.onresult = e => { promptEl.value = e.results[0][0].transcript; form.requestSubmit(); };
-  recognition.onerror = () => addBubble("assistant", "Não consegui ouvir. Verifica a permissão do microfone.");
+  recognition.onstart = () => setOrbState("listening");
+  recognition.onresult = e => { promptEl.value = e.results[0][0].transcript; setOrbState(""); form.requestSubmit(); };
+  recognition.onerror = () => { addBubble("assistant", "Não consegui ouvir. Verifica a permissão do microfone."); setOrbState(""); };
+  recognition.onend = () => { if (!busy) setOrbState(""); };
   recognition.start();
 });
 $("speakToggle").addEventListener("click", () => {
   speakEnabled = !speakEnabled;
-  $("voiceState").textContent = speakEnabled ? "Voz ativada" : "Voz desativada";
+  $("voiceState").textContent = speakEnabled ? "Ativada neste dispositivo" : "Usa ElevenLabs para voz natural";
   if (!speakEnabled && "speechSynthesis" in window) speechSynthesis.cancel();
 });
 $("clearBtn").addEventListener("click", () => {
@@ -134,13 +148,33 @@ $("searchBtn").addEventListener("click", async () => {
   const query = prompt("O que queres pesquisar na Internet?");
   if (!query?.trim()) return;
   addBubble("user", "Pesquisar: " + query);
+  setOrbState("thinking");
   try {
     const r = await fetch("/api/search", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({query}) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || "Pesquisa indisponível.");
     const summary = [d.answer, ...(d.results || []).map(x => x.title + "\n" + x.url + "\n" + x.content)].filter(Boolean).join("\n\n");
     addBubble("assistant", summary || "Não encontrei resultados.");
-  } catch (e) { addBubble("assistant", e.message); }
+    setOrbState("happy");
+  } catch (e) { addBubble("assistant", e.message); setOrbState(""); }
+});
+let blinkTimer;
+function blink() {
+  orb.classList.add("blink");
+  setTimeout(() => orb.classList.remove("blink"), 150);
+  blinkTimer = setTimeout(blink, 2600 + Math.random() * 3200);
+}
+blinkTimer = setTimeout(blink, 1800);
+document.addEventListener("pointermove", event => {
+  const rect = orb.getBoundingClientRect();
+  const x = Math.max(-4, Math.min(4, (event.clientX - (rect.left + rect.width/2)) / 18));
+  const y = Math.max(-3, Math.min(3, (event.clientY - (rect.top + rect.height/2)) / 22));
+  orb.style.setProperty("--look-x", x + "px");
+  orb.style.setProperty("--look-y", y + "px");
+});
+orb.addEventListener("click", () => {
+  orb.classList.add("happy");
+  setTimeout(() => orb.classList.remove("happy"), 900);
 });
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 renderHistory();
