@@ -4,6 +4,36 @@ const path = require("node:path");
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = __dirname;
+// OpenAI usage guard: conservative per-process daily cap. Set account hard limits in OpenAI billing too.
+const OPENAI_MAX_OUTPUT_TOKENS = 300;
+const OPENAI_DAILY_REQUEST_LIMIT = Math.min(20, Math.max(1, Number(process.env.OPENAI_DAILY_REQUEST_LIMIT || 8)));
+let openaiUsageDay = new Date().toISOString().slice(0, 10);
+let openaiRequestsToday = 0;
+
+function canUseOpenAI() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== openaiUsageDay) { openaiUsageDay = today; openaiRequestsToday = 0; }
+  return Boolean(process.env.OPENAI_API_KEY) && openaiRequestsToday < OPENAI_DAILY_REQUEST_LIMIT;
+}
+
+async function callOpenAI(messages) {
+  if (!canUseOpenAI()) throw new Error("Limite diário económico do OpenAI atingido ou chave não configurada.");
+  openaiRequestsToday += 1;
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + process.env.OPENAI_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
+      messages,
+      temperature: 0.5,
+      max_tokens: OPENAI_MAX_OUTPUT_TOKENS
+    })
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "Falha na ligação ao OpenAI.");
+  return data.choices?.[0]?.message?.content || "Não recebi uma resposta.";
+}
+
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -74,7 +104,7 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       assistant: "JARVIS AI",
       groqConfigured: Boolean(process.env.GROQ_API_KEY),
-      searchConfigured: Boolean(process.env.TAVILY_API_KEY),
+      searchConfigured: Boolean(process.env.TAVILY_API_KEY),\n      openaiConfigured: Boolean(process.env.OPENAI_API_KEY),\n      openaiRequestsRemaining: Math.max(0, OPENAI_DAILY_REQUEST_LIMIT - openaiRequestsToday),\n      openaiMaxOutputTokens: OPENAI_MAX_OUTPUT_TOKENS,
       visionConfigured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_VISION_MODEL)
     });
   }
@@ -136,19 +166,29 @@ const server = http.createServer(async (req, res) => {
       }
 
       messages.push({ role: "user", content: prompt });
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      // Prefer OpenAI only while its conservative daily cap permits; otherwise use existing Groq.
+      if (canUseOpenAI()) {
+        try {
+          const reply = await callOpenAI(messages);
+          return send(res, 200, { reply, provider: "openai", usage: { maxOutputTokens: OPENAI_MAX_OUTPUT_TOKENS, requestsRemaining: Math.max(0, OPENAI_DAILY_REQUEST_LIMIT - openaiRequestsToday) } });
+        } catch (openaiError) {
+          console.warn("JARVIS OpenAI fallback:", openaiError.message);
+        }
+      }
+      if (!process.env.GROQ_API_KEY) return send(res, 503, { error: "OpenAI indisponível ou limite diário atingido e Groq não configurado." });
+      const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { "Authorization": "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({
           model: process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
           messages,
           temperature: 0.6,
-          max_tokens: 1000
+          max_tokens: 700
         })
       });
-      const data = await response.json();
-      if (!response.ok) return send(res, response.status, { error: data.error?.message || "Falha na ligação ao Groq." });
-      return send(res, 200, { reply: data.choices?.[0]?.message?.content || "Não recebi uma resposta." });
+      const groqData = await groqResponse.json();
+      if (!groqResponse.ok) return send(res, groqResponse.status, { error: groqData.error?.message || "Falha na ligação ao Groq." });
+      return send(res, 200, { reply: groqData.choices?.[0]?.message?.content || "Não recebi uma resposta.", provider: "groq" });
     } catch (error) {
       return send(res, 500, { error: error.message || "Erro interno do JARVIS." });
     }
