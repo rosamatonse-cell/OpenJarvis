@@ -128,7 +128,8 @@ class SherpaOfflineVoice(
                     track.setVolume(1.0f)
                     track.play()
                     engine.generateWithCallback(clean, 0, 1.0f) { samples ->
-                        track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                        val boosted = FloatArray(samples.size) { (samples[it] * 1.45f).coerceIn(-1.0f, 1.0f) }
+                        track.write(boosted, 0, boosted.size, AudioTrack.WRITE_BLOCKING)
                         1
                     }
                     runCatching { track.stop() }
@@ -318,7 +319,7 @@ class SherpaOfflineVoice(
                         energy += value * value
                     }
                     val rms = sqrt(energy / count).toInt()
-                    if (rms > 520) {
+                    if (rms > 300) {
                         speechStarted = true
                         silenceFrames = 0
                     } else if (speechStarted) {
