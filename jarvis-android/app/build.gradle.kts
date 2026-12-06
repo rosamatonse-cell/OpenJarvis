@@ -17,4 +17,10 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+}
+
+dependencies {
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.3")
+    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
 }
