@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">JARVIS AI Companion</string>
+    <string name="accessibility_description">Permite ao JARVIS abrir aplicações autorizadas e apresentar o menu de energia do Android quando solicitado.</string>
+</resources>
