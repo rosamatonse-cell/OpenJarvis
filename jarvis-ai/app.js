@@ -16,7 +16,7 @@ function setOrbState(state) {
   orb.classList.remove("thinking","listening","speaking","happy");
   if (state) orb.classList.add(state);
   const captions = {thinking:"Estou a pensar...",listening:"Estou a ouvir-te...",speaking:"Estou a falar contigo.",happy:"Gosto de conversar contigo."};
-  $("orbCaption").textContent = captions[state] || "Estou aqui. Fala comigo e vamos descobrir coisas novas.";
+  $("orbCaption").textContent = captions[state] || "Estou pronto. Toca na esfera para começares a falar.";
 }
 function addBubble(role, content) {
   const item = document.createElement("article");
@@ -31,7 +31,7 @@ function addBubble(role, content) {
 }
 function renderHistory() {
   messagesEl.innerHTML = "";
-  if (!history.length) addBubble("assistant", "Olá, Liedson! Posso ajudar com perguntas, explicações, matemática, tecnologia, programação e muito mais. Para falares comigo por voz, abre a conversa ElevenLabs no canto inferior.");
+  if (!history.length) addBubble("assistant", "Olá, Liedson! Posso ajudar com perguntas, explicações, matemática, tecnologia, programação e muito mais. Para falares comigo, toca na esfera azul acima.");
   history.forEach(m => addBubble(m.role, m.content));
 }
 function setStatus(text, online) {
@@ -123,7 +123,7 @@ imageInput.addEventListener("change", () => {
 });
 $("mic").addEventListener("click", () => {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { addBubble("assistant", "Para conversa por voz natural, usa o botão ElevenLabs no canto inferior. O ditado deste navegador não está disponível."); return; }
+  if (!SpeechRecognition) { addBubble("assistant", "O ditado por voz não está disponível neste navegador. Toca na esfera para iniciar uma conversa natural com JARVIS."); return; }
   const recognition = new SpeechRecognition();
   recognition.lang = "pt-PT";
   recognition.interimResults = false;
@@ -135,7 +135,7 @@ $("mic").addEventListener("click", () => {
 });
 $("speakToggle").addEventListener("click", () => {
   speakEnabled = !speakEnabled;
-  $("voiceState").textContent = speakEnabled ? "Ativada neste dispositivo" : "Usa ElevenLabs para voz natural";
+  $("voiceState").textContent = speakEnabled ? "Ativada neste dispositivo" : "Toca na esfera para voz natural";
   if (!speakEnabled && "speechSynthesis" in window) speechSynthesis.cancel();
 });
 $("clearBtn").addEventListener("click", () => {
