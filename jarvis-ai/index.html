@@ -12,26 +12,35 @@
 <body>
   <main class="app">
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">J</span><div><strong>JARVIS AI</strong><small>Personal Intelligence</small></div></div>
+      <div class="brand"><span class="brand-mark">J</span><div><strong>JARVIS AI</strong><small>PERSONAL INTELLIGENCE</small></div></div>
       <span id="status" class="status"><i></i> A verificar</span>
     </header>
 
     <section class="hero">
-      <div class="orb-wrap"><div class="orb"><div class="orb-core"></div><span></span><span></span><span></span></div></div>
-      <p class="eyebrow">SISTEMA PESSOAL DE INTELIGÊNCIA</p>
+      <div class="orb-wrap" aria-label="Rosto animado do JARVIS">
+        <div class="orb" id="jarvisOrb">
+          <div class="orb-face">
+            <div class="eyes"><span class="eye"><i></i></span><span class="eye"><i></i></span></div>
+            <div class="mouth"></div>
+          </div>
+          <span class="spark spark-one"></span><span class="spark spark-two"></span><span class="spark spark-three"></span>
+        </div>
+      </div>
+      <p class="eyebrow">ASSISTENTE PESSOAL DE INTELIGÊNCIA</p>
       <h1>Olá, Liedson.</h1>
-      <p class="sub">Estou pronto para ajudar. O que vamos fazer hoje?</p>
+      <p class="sub" id="orbCaption">Estou aqui. Fala comigo e vamos descobrir coisas novas.</p>
+      <p class="voice-cta">🎙 Para uma conversa por voz em tempo real, usa o botão do JARVIS no canto inferior.</p>
     </section>
 
     <section class="chat-panel" aria-label="Conversa com JARVIS">
       <div id="messages" class="messages" aria-live="polite">
-        <article class="bubble assistant"><b>JARVIS</b><p>Olá, Liedson. Sou o teu assistente. Podes escrever ou usar o microfone para falar comigo.</p></article>
+        <article class="bubble assistant"><b>JARVIS</b><p>Olá, Liedson! Posso ajudar com perguntas, explicações, matemática, tecnologia, programação e muito mais. Para falares comigo por voz, abre a conversa ElevenLabs no canto inferior.</p></article>
       </div>
       <div id="attachment" class="attachment" hidden></div>
       <form id="chatForm" class="composer">
         <label class="attach" title="Anexar imagem">＋<input id="imageInput" type="file" accept="image/*" hidden></label>
-        <textarea id="prompt" rows="1" placeholder="Fala comigo..." aria-label="Mensagem para JARVIS"></textarea>
-        <button id="mic" type="button" class="icon-btn" aria-label="Falar">🎙</button>
+        <textarea id="prompt" rows="1" placeholder="Escreve para o JARVIS..." aria-label="Mensagem para JARVIS"></textarea>
+        <button id="mic" type="button" class="icon-btn" aria-label="Ditado por voz">🎙</button>
         <button class="send" type="submit" aria-label="Enviar mensagem">➤</button>
       </form>
       <div class="hint">Enter para enviar · Shift + Enter para nova linha</div>
@@ -39,12 +48,14 @@
 
     <section class="tools">
       <button id="searchBtn" class="tool"><span>⌕</span><b>Pesquisar na web</b><small>Pesquisa com Tavily</small></button>
-      <button id="speakToggle" class="tool"><span>◖</span><b>Voz do JARVIS</b><small id="voiceState">Voz ativada</small></button>
+      <button id="speakToggle" class="tool"><span>◖</span><b>Leitura do texto</b><small id="voiceState">Voz do dispositivo</small></button>
       <button id="clearBtn" class="tool"><span>↺</span><b>Limpar conversa</b><small>Apagar histórico local</small></button>
     </section>
 
     <footer>JARVIS AI <span>·</span> Criado por Liedson Frank Cuna</footer>
   </main>
+  <elevenlabs-convai agent-id="agent_5201m95k4hjeekxamg35ygxnhqzj"></elevenlabs-convai>
+  <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
   <script src="/app.js" defer></script>
 </body>
 </html>
