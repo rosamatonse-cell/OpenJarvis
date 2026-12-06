@@ -10,6 +10,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.graphics.PixelFormat
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
 import java.text.Normalizer
 
 class JarvisWakeService : Service() {
@@ -18,6 +22,8 @@ class JarvisWakeService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var offlineVoice: SherpaOfflineVoice? = null
     @Volatile private var waitingForWake = false
+    private var windowManager: WindowManager? = null
+    private var floatingOrb: JarvisFloatingOrb? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -25,6 +31,8 @@ class JarvisWakeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SPEAK_START) { floatingOrb?.speaking = true; floatingOrb?.invalidate(); return START_STICKY }
+        if (intent?.action == ACTION_SPEAK_END) { floatingOrb?.speaking = false; floatingOrb?.invalidate(); return START_STICKY }
         if (intent?.action == ACTION_STOP) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, false).apply()
             stopSelf()
@@ -84,6 +92,28 @@ class JarvisWakeService : Service() {
             .build()
     }
 
+    private fun showFloatingOrb() {
+        if (Build.VERSION.SDK_INT < 26 || !Settings.canDrawOverlays(this) || floatingOrb != null) return
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val orb = JarvisFloatingOrb(this)
+        val params = WindowManager.LayoutParams(
+            (76 * resources.displayMetrics.density).toInt(),
+            (76 * resources.displayMetrics.density).toInt(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = (12 * resources.displayMetrics.density).toInt()
+            y = (160 * resources.displayMetrics.density).toInt()
+        }
+        orb.setOnClickListener {
+            val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            startActivity(open)
+        }
+        runCatching { manager.addView(orb, params); windowManager = manager; floatingOrb = orb }
+    }
+
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(NotificationManager::class.java)
@@ -104,7 +134,7 @@ class JarvisWakeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_STOP = "com.liedson.jarvis.STOP_WAKE"
+        const val ACTION_SPEAK_START = "com.liedson.jarvis.SPEAK_START"\n        const val ACTION_SPEAK_END = "com.liedson.jarvis.SPEAK_END"\n        const val ACTION_STOP = "com.liedson.jarvis.STOP_WAKE"
         const val EXTRA_WAKE_TEXT = "jarvis_wake_text"
         const val PREFS = "jarvis_settings"
         const val KEY_ENABLED = "wake_word_enabled"
