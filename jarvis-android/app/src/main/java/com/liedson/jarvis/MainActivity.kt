@@ -8,11 +8,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -20,25 +15,38 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import java.util.Locale
 import org.json.JSONObject
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val homeUrl = "https://jarvis-ai-lfc.onrender.com/"
     private var pendingWebPermission: PermissionRequest? = null
     private val micRequestCode = 7102
     private var pendingNativeSpeech = false
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var textToSpeech: TextToSpeech? = null
-    private var ttsReady = false
+    private lateinit var offlineVoice: SherpaOfflineVoice
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(5, 11, 22)
         window.navigationBarColor = Color.rgb(5, 11, 22)
         window.decorView.systemUiVisibility = 0
-        textToSpeech = TextToSpeech(this, this)
+        offlineVoice = SherpaOfflineVoice(this, object : SherpaOfflineVoice.Listener {
+            override fun onStatus(message: String) {
+                evaluateJs("window.onJarvisNativeVoiceProgress && window.onJarvisNativeVoiceProgress(" + JSONObject.quote(message) + ")")
+            }
+            override fun onResult(text: String) {
+                evaluateJs("window.onJarvisNativeSpeechResult && window.onJarvisNativeSpeechResult(" + JSONObject.quote(text) + ")")
+            }
+            override fun onError(message: String) {
+                evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" + JSONObject.quote(message) + ")")
+            }
+            override fun onListening() {
+                evaluateJs("window.onJarvisNativeSpeechReady && window.onJarvisNativeSpeechReady()")
+            }
+            override fun onSpeechFinished() {
+                evaluateJs("window.onJarvisNativeSpeechEnded && window.onJarvisNativeSpeechEnded()")
+            }
+        })
         buildWebApp()
         handleCommand(intent)
         webView.loadUrl(homeUrl)
@@ -97,91 +105,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private inner class JarvisVoiceBridge {
         @JavascriptInterface fun isAvailable(): Boolean = true
-        @JavascriptInterface fun startListening() { runOnUiThread { beginNativeListening() } }
-        @JavascriptInterface fun stopListening() { runOnUiThread { stopNativeListening() } }
-        @JavascriptInterface fun speak(text: String) {
-            val safeText = text.take(4000)
-            runOnUiThread {
-                if (ttsReady) {
-                    textToSpeech?.speak(safeText, TextToSpeech.QUEUE_FLUSH, null, "jarvis-${System.currentTimeMillis()}")
-                } else {
-                    evaluateJs("window.onJarvisNativeSpeechEnded && window.onJarvisNativeSpeechEnded()")
-                }
-            }
-        }
+        @JavascriptInterface fun startListening() { runOnUiThread { startOfflineListening() } }
+        @JavascriptInterface fun stopListening() { runOnUiThread { offlineVoice.stopListening() } }
+        @JavascriptInterface fun speak(text: String) { offlineVoice.speak(text) }
     }
 
-    override fun onInit(status: Int) {
-        runOnUiThread {
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) {
-                val result = textToSpeech?.setLanguage(Locale.forLanguageTag("pt-PT"))
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    textToSpeech?.setLanguage(Locale("pt"))
-                }
-                textToSpeech?.setSpeechRate(0.96f)
-                textToSpeech?.setPitch(1.0f)
-                textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) { evaluateJs("window.onJarvisNativeSpeechEnded && window.onJarvisNativeSpeechEnded()") }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) { evaluateJs("window.onJarvisNativeSpeechEnded && window.onJarvisNativeSpeechEnded()") }
-                })
-            }
-        }
-    }
-
-    private fun beginNativeListening() {
+    private fun startOfflineListening() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingNativeSpeech = true
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
+            if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            evaluateJs("window.onJarvisNativeSpeechUnavailable && window.onJarvisNativeSpeechUnavailable()")
-            return
-        }
-        stopNativeListening()
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        speechRecognizer = recognizer
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { evaluateJs("window.onJarvisNativeSpeechReady && window.onJarvisNativeSpeechReady()") }
-            override fun onBeginningOfSpeech() { evaluateJs("window.onJarvisNativeSpeechStarted && window.onJarvisNativeSpeechStarted()") }
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onError(error: Int) {
-                speechRecognizer?.destroy(); speechRecognizer = null
-                evaluateJs("window.onJarvisNativeSpeechError && window.onJarvisNativeSpeechError($error)")
-            }
-            override fun onResults(results: Bundle?) {
-                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                speechRecognizer?.destroy(); speechRecognizer = null
-                if (spoken.isNotBlank()) evaluateJs("window.onJarvisNativeSpeechResult && window.onJarvisNativeSpeechResult(${JSONObject.quote(spoken)})")
-                else evaluateJs("window.onJarvisNativeSpeechEnded && window.onJarvisNativeSpeechEnded()")
-            }
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-PT")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-PT")
-            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-        }
-        runCatching { recognizer.startListening(intent) }.onFailure {
-            recognizer.destroy(); speechRecognizer = null
-            evaluateJs("window.onJarvisNativeSpeechError && window.onJarvisNativeSpeechError(5)")
-        }
-    }
-
-    private fun stopNativeListening() {
-        runCatching { speechRecognizer?.cancel() }
-        runCatching { speechRecognizer?.destroy() }
-        speechRecognizer = null
+        offlineVoice.startListening()
     }
 
     private fun evaluateJs(script: String) {
@@ -201,8 +136,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             if (pendingNativeSpeech) {
                 pendingNativeSpeech = false
-                if (granted) beginNativeListening()
-                else evaluateJs("window.onJarvisNativeSpeechUnavailable && window.onJarvisNativeSpeechUnavailable()")
+                if (granted) offlineVoice.startListening()
+                else evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError("Permite o microfone para usar a voz offline.")")
             }
         }
     }
@@ -234,8 +169,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
     override fun onDestroy() {
-        stopNativeListening()
-        textToSpeech?.stop(); textToSpeech?.shutdown(); textToSpeech = null
+        if (::offlineVoice.isInitialized) offlineVoice.shutdown()
         if (::webView.isInitialized) { webView.stopLoading(); webView.removeJavascriptInterface("JarvisAndroid"); webView.destroy() }
         super.onDestroy()
     }
