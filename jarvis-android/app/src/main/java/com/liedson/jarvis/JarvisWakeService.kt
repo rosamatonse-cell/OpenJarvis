@@ -53,6 +53,9 @@ class JarvisWakeService : Service() {
                     val normalized = Normalizer.normalize(text, Normalizer.Form.NFD)
                         .replace("\\p{Mn}+".toRegex(), "").lowercase()
                     if (Regex("\\bjarvis\\b").containsMatchIn(normalized)) {
+                        showFloatingOrb()
+                        offlineVoice?.shutdown()
+                        offlineVoice = null
                         val launch = Intent(this@JarvisWakeService, MainActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             putExtra(EXTRA_WAKE_TEXT, text)
@@ -83,7 +86,10 @@ class JarvisWakeService : Service() {
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId)
             else Notification.Builder(this)
+        val openIntent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val openPending = PendingIntent.getActivity(this, 3203, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return builder
+            .setContentIntent(openPending)
             .setContentTitle("JARVIS está em modo de ativação")
             .setContentText("Diz “Jarvis” para chamar o assistente. O microfone está ativo.")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
@@ -128,13 +134,18 @@ class JarvisWakeService : Service() {
         handler.removeCallbacksAndMessages(null)
         offlineVoice?.shutdown()
         offlineVoice = null
+        floatingOrb?.let { view -> runCatching { windowManager?.removeView(view) } }
+        floatingOrb = null
+        windowManager = null
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_SPEAK_START = "com.liedson.jarvis.SPEAK_START"\n        const val ACTION_SPEAK_END = "com.liedson.jarvis.SPEAK_END"\n        const val ACTION_STOP = "com.liedson.jarvis.STOP_WAKE"
+        const val ACTION_SPEAK_START = "com.liedson.jarvis.SPEAK_START"
+        const val ACTION_SPEAK_END = "com.liedson.jarvis.SPEAK_END"
+        const val ACTION_STOP = "com.liedson.jarvis.STOP_WAKE"
         const val EXTRA_WAKE_TEXT = "jarvis_wake_text"
         const val PREFS = "jarvis_settings"
         const val KEY_ENABLED = "wake_word_enabled"
