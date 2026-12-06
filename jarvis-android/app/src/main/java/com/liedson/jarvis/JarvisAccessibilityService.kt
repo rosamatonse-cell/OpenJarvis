@@ -13,7 +13,6 @@ class JarvisAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile private var active: JarvisAccessibilityService? = null
 
-        override fun toString(): String = "JARVIS Android accessibility bridge"
 
         fun requestPowerMenu(context: Context) {
             val service = active
