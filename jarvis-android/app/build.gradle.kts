@@ -21,6 +21,6 @@ android {
 }
 
 dependencies {
-    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.3")
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
 }
