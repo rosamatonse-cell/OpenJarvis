@@ -26,8 +26,6 @@ function startVoice(){
  if(voiceSession){
   voiceSession=false;
   if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.stopListening();
-  if(recognition){try{recognition.stop()}catch{}recognition=null}
-  if("speechSynthesis"in window)window.speechSynthesis.cancel();
   setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true);return;
  }
  voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A INICIAR VOZ…");setStatus("A INICIAR VOZ");
