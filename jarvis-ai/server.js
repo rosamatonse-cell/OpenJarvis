@@ -140,6 +140,37 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === "POST" && url.pathname === "/api/voice-search") {
+    if (!process.env.TAVILY_API_KEY) return send(res, 503, { result: "A pesquisa atual está indisponível neste momento." });
+    try {
+      const body = await readBody(req, 100000);
+      const query = String(body.query || body.parameters?.query || "").trim().slice(0, 500);
+      if (!query) return send(res, 400, { result: "Não recebi a pergunta para pesquisar." });
+      const response = await fetch("https://api.tavily.com/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          api_key: process.env.TAVILY_API_KEY,
+          query,
+          search_depth: "advanced",
+          topic: "news",
+          max_results: 6,
+          include_answer: true,
+          days: 7
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) return send(res, 502, { result: "O serviço de pesquisa não respondeu corretamente." });
+      const sources = (data.results || []).map((item, index) =>
+        (index + 1) + ". " + String(item.title || "Fonte") + " — " + String(item.url || "") + ". " + String(item.content || "").slice(0, 700)
+      ).join("\n\n");
+      return send(res, 200, { result: [data.answer || "Encontrei fontes recentes.", sources].filter(Boolean).join("\n\nFontes:\n") });
+    } catch (error) {
+      console.warn("JARVIS voice search:", error.message);
+      return send(res, 500, { result: "Não consegui consultar as notícias agora. Tenta novamente." });
+    }
+  }
+
   if (req.method === "POST" && url.pathname === "/api/search") {
     if (!process.env.TAVILY_API_KEY) return send(res, 503, { error: "Pesquisa web não configurada. Adicione TAVILY_API_KEY ao servidor." });
     try {
