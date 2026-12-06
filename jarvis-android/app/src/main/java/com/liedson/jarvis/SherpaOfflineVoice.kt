@@ -8,8 +8,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
-import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize
-import com.github.csukuangfj.piper.phonemize.piperPhonemizeText
+import com.github.csukuangfj.piper.phonemize.PiperPhonemize
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -97,7 +96,8 @@ class SherpaOfflineVoice(
                     initializeTts()
                 }
                 val engine = tts ?: throw IllegalStateException("Motor de voz ainda não está pronto")
-                val phonemizer = piperPhonemizeText(clean, engine.lang().ifBlank { "pt-pt" })
+                val language = engine.lang().ifBlank { "pt-pt" }
+                val phonemizer = PiperPhonemize.text(clean, language)
                     ?: throw IllegalStateException("Não foi possível converter o texto para fala")
                 val phonemes = try {
                     Array(phonemizer.numSentences) { index -> phonemizer.getPhonemes(index) }
@@ -233,7 +233,7 @@ class SherpaOfflineVoice(
     @Synchronized
     private fun initializeTts() {
         if (tts != null) return
-        piperPhonemizeInitialize(appContext)
+        PiperPhonemize.initialize()
         val ttsModel = OfflineTtsVitsModelConfig(
             model = File(ttsDir, "pt_PT-tugao-medium.onnx").absolutePath,
             tokens = File(ttsDir, "tokens.txt").absolutePath
