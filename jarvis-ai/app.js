@@ -48,6 +48,16 @@ function startVoice(){
   startBrowserListening();
  }
 }
+window.onJarvisWakeCommand=function(spoken){
+ const raw=String(spoken||"").trim();
+ const command=raw.replace(/^jarvis[\\s,.:;!?-]*/i,"").trim();
+ voiceSession=true;
+ boostVoiceOutput();
+ setVoiceState("connecting","JARVIS ATIVADO");
+ if(command){sendText(command)}
+ else if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){window.JarvisAndroid.startListening()}
+ else{startBrowserListening()}
+};
 window.onJarvisNativeSpeechResult=function(spoken){
  const text=String(spoken||"").trim();if(!text||!voiceSession)return;
  setVoiceState("","A PROCESSAR…");sendText(text);
@@ -154,6 +164,12 @@ function escapeAttr(value){return String(value||"").replace(/[&"<>']/g,c=>({"&":
 function openTool(name,markup){$("toolTitle").textContent=name.toUpperCase();content.innerHTML=markup;panel.hidden=false;panel.scrollIntoView({behavior:"smooth",block:"nearest"})}
 $("closeTools").addEventListener("click",()=>panel.hidden=true);
 document.querySelectorAll("[data-action]").forEach(btn=>btn.addEventListener("click",()=>{const action=btn.dataset.action;
+if(action==="wake"){
+ if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){
+  openTool("Ativação por voz",'<p class="tool-note">A pedir ao Android para manter o JARVIS pronto para ouvir a palavra “Jarvis”. O sistema mostra uma notificação permanente enquanto o microfone estiver ativo. Podes desligar pela notificação.</p>');
+  window.JarvisAndroid.enableWakeWord();
+ }else{openTool("Ativação por voz",'<p class="tool-note">O modo de ativação fora da aplicação só funciona na aplicação Android JARVIS Companion.</p>')}
+}
 if(action==="profile")openTool("Meu perfil pessoal",'<form id="profileForm" class="tool-form profile-form"><label>Nome completo<input id="profileName" maxlength="80" value="'+escapeAttr(profileData.name)+'" placeholder="O teu nome"></label><label>Data de nascimento<input id="profileBirth" type="date" value="'+escapeAttr(profileData.birthDate)+'"></label><label>Idade<input id="profileAge" type="number" min="1" max="120" value="'+escapeAttr(profileData.age)+'" placeholder="Idade"></label><label>Bairro (guardado apenas neste dispositivo)<input id="profileNeighborhood" maxlength="100" value="'+escapeAttr(profileData.neighborhood)+'" placeholder="Bairro"></label><label>Cidade<input id="profileCity" maxlength="80" value="'+escapeAttr(profileData.city)+'" placeholder="Cidade"></label><label>País<input id="profileCountry" maxlength="80" value="'+escapeAttr(profileData.country)+'" placeholder="País"></label><button class="tool-submit" type="submit">Guardar perfil neste telemóvel</button></form><p class="tool-note">A data de nascimento e o bairro ficam guardados localmente. O JARVIS só partilha com o serviço de IA o nome, idade, cidade e país para personalizar respostas.</p>');
 if(action==="search")openTool("Pesquisa na Internet",'<form id="searchForm" class="tool-form"><input id="searchQuery" placeholder="O que queres pesquisar?" required><button class="tool-submit">Pesquisar</button></form><div id="searchResults" class="tool-results"></div>');
 if(action==="reminder")openTool("Criar lembrete",'<form id="reminderForm" class="tool-form"><input id="reminderText" placeholder="O que devo lembrar?" required><input id="reminderTime" type="datetime-local" required><button class="tool-submit">Guardar lembrete</button></form><div id="reminderList" class="tool-results"></div>');
