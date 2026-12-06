@@ -1,0 +1,147 @@
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const PORT = Number(process.env.PORT || 3000);
+const ROOT = __dirname;
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".svg": "image/svg+xml"
+};
+
+function send(res, status, data, type = "application/json; charset=utf-8") {
+  res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
+  res.end(type.startsWith("application/json") ? JSON.stringify(data) : data);
+}
+
+function readBody(req, limit = 5 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", chunk => {
+      body += chunk;
+      if (body.length > limit) {
+        reject(new Error("Pedido demasiado grande."));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      try { resolve(JSON.parse(body || "{}")); }
+      catch { reject(new Error("JSON inválido.")); }
+    });
+    req.on("error", reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+
+  if (req.method === "GET" && url.pathname === "/api/health") {
+    return send(res, 200, {
+      ok: true,
+      assistant: "JARVIS AI",
+      groqConfigured: Boolean(process.env.GROQ_API_KEY),
+      searchConfigured: Boolean(process.env.TAVILY_API_KEY),
+      visionConfigured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_VISION_MODEL)
+    });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/chat") {
+    if (!process.env.GROQ_API_KEY) {
+      return send(res, 503, { error: "O cérebro IA ainda não está ligado. Configure GROQ_API_KEY no servidor." });
+    }
+    try {
+      const body = await readBody(req);
+      const prompt = String(body.message || "").trim().slice(0, 12000);
+      if (!prompt && !body.image) return send(res, 400, { error: "Escreva uma mensagem ou anexe uma imagem." });
+
+      const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+      const messages = [{
+        role: "system",
+        content: "És JARVIS, um assistente pessoal de IA útil, rigoroso e cordial. O teu criador é Liedson Frank Cuna. Responde em português quando o utilizador falar português. Sê claro, não inventes capacidades nem afirmes ter executado ações que não executaste."
+      }, ...history.map(item => ({
+        role: item.role === "assistant" ? "assistant" : "user",
+        content: String(item.content || "").slice(0, 12000)
+      }))];
+
+      if (body.image) {
+        if (typeof body.image !== "string" || !body.image.startsWith("data:image/")) {
+          return send(res, 400, { error: "Formato de imagem inválido." });
+        }
+        const model = process.env.GROQ_VISION_MODEL;
+        if (!model) return send(res, 400, { error: "Configure GROQ_VISION_MODEL no servidor para ativar análise de imagens." });
+        messages.push({ role: "user", content: [
+          { type: "text", text: prompt || "Analisa esta imagem e descreve o que consegues observar." },
+          { type: "image_url", image_url: { url: body.image } }
+        ]});
+        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ model, messages, temperature: 0.5, max_tokens: 900 })
+        });
+        const data = await response.json();
+        if (!response.ok) return send(res, response.status, { error: data.error?.message || "Falha na análise da imagem." });
+        return send(res, 200, { reply: data.choices?.[0]?.message?.content || "Não consegui analisar a imagem." });
+      }
+
+      messages.push({ role: "user", content: prompt });
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+          messages,
+          temperature: 0.6,
+          max_tokens: 1000
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) return send(res, response.status, { error: data.error?.message || "Falha na ligação ao Groq." });
+      return send(res, 200, { reply: data.choices?.[0]?.message?.content || "Não recebi uma resposta." });
+    } catch (error) {
+      return send(res, 500, { error: error.message || "Erro interno do JARVIS." });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/search") {
+    if (!process.env.TAVILY_API_KEY) return send(res, 503, { error: "Pesquisa web não configurada. Adicione TAVILY_API_KEY ao servidor." });
+    try {
+      const body = await readBody(req, 100000);
+      const query = String(body.query || "").trim().slice(0, 500);
+      if (!query) return send(res, 400, { error: "Escreva o que pretende pesquisar." });
+      const response = await fetch("https://api.tavily.com/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ api_key: process.env.TAVILY_API_KEY, query, search_depth: "basic", max_results: 5, include_answer: true })
+      });
+      const data = await response.json();
+      if (!response.ok) return send(res, response.status, { error: data.message || "Falha na pesquisa." });
+      return send(res, 200, {
+        answer: data.answer || "",
+        results: (data.results || []).map(item => ({ title: item.title, url: item.url, content: item.content }))
+      });
+    } catch (error) {
+      return send(res, 500, { error: error.message || "Erro na pesquisa." });
+    }
+  }
+
+  if (req.method === "GET") {
+    const requested = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
+    const file = path.resolve(ROOT, requested);
+    if (!file.startsWith(ROOT + path.sep)) return send(res, 403, { error: "Acesso negado." });
+    fs.readFile(file, (error, content) => {
+      if (error) return send(res, 404, "Página não encontrada.", "text/plain; charset=utf-8");
+      send(res, 200, content, MIME[path.extname(file)] || "application/octet-stream");
+    });
+    return;
+  }
+
+  return send(res, 404, { error: "Rota não encontrada." });
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log("JARVIS AI online na porta " + PORT);
+});
