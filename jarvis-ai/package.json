@@ -1,0 +1,13 @@
+{
+  "name": "jarvis-ai-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight Android-first JARVIS AI assistant",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
