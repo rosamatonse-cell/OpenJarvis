@@ -32,12 +32,9 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = 0
         buildWebApp()
         handleCommand(intent)
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            webView.loadUrl(homeUrl)
-        } else {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
-            webView.loadUrl(homeUrl)
-        }
+        // Do not request microphone permission during startup.
+        // WebView requests it only when the user starts a voice session.
+        webView.loadUrl(homeUrl)
     }
 
     private fun buildWebApp() {
@@ -83,17 +80,24 @@ class MainActivity : Activity() {
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
+                val origin = request.origin
+                val trustedOrigin = origin.scheme == "https" && origin.host == "jarvis-ai-lfc.onrender.com"
                 val wantsMic = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-                if (wantsMic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    runOnUiThread {
+                if (!trustedOrigin || !wantsMic) {
+                    runOnUiThread { request.deny() }
+                    return
+                }
+                runOnUiThread {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         runCatching { request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) }
-                    }
-                } else {
-                    pendingWebPermission = request
-                    if (Build.VERSION.SDK_INT >= 23) {
-                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
                     } else {
-                        request.deny()
+                        pendingWebPermission = request
+                        if (Build.VERSION.SDK_INT >= 23) {
+                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
+                        } else {
+                            pendingWebPermission = null
+                            request.deny()
+                        }
                     }
                 }
             }
