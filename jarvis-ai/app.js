@@ -1,181 +1,170 @@
+import { Conversation } from "https://cdn.jsdelivr.net/npm/@elevenlabs/client@0.6.2/+esm";
+
 const $ = id => document.getElementById(id);
 const messagesEl = $("messages");
 const form = $("chatForm");
 const promptEl = $("prompt");
-const imageInput = $("imageInput");
-const attachment = $("attachment");
 const orb = $("jarvisOrb");
+const AGENT_ID = "agent_5201m95k4hjeekxamg35ygxnhqzj";
 let history = [];
-let imageData = "";
-let speakEnabled = false;
+let voiceSession = null;
 let busy = false;
 
-try { history = JSON.parse(localStorage.getItem("jarvis-history") || "[]"); } catch {}
-function save() { localStorage.setItem("jarvis-history", JSON.stringify(history.slice(-40))); }
-function setOrbState(state) {
-  orb.classList.remove("thinking","listening","speaking","happy");
-  if (state) orb.classList.add(state);
-  const captions = {thinking:"Estou a pensar...",listening:"Estou a ouvir-te...",speaking:"Estou a falar contigo.",happy:"Gosto de conversar contigo."};
-  $("orbCaption").textContent = captions[state] || "Estou pronto. Toca na esfera para começares a falar.";
+try { history = JSON.parse(localStorage.getItem("jarvis-history") || "[]"); } catch { history = []; }
+function saveHistory() {
+  try { localStorage.setItem("jarvis-history", JSON.stringify(history.slice(-60))); } catch {}
 }
-function addBubble(role, content) {
+function setStatus(label, online = false) {
+  const el = $("status");
+  el.innerHTML = "<i></i> " + label;
+  el.classList.toggle("online", online);
+}
+function setVoiceState(state, label) {
+  orb.classList.remove("connecting", "listening", "speaking");
+  if (state) orb.classList.add(state);
+  $("voiceLabel").textContent = label;
+  $("voiceDot").classList.toggle("active", Boolean(state));
+  const captions = {
+    connecting: "A preparar a ligação segura de voz…",
+    listening: "Estou a ouvir. Podes falar naturalmente.",
+    speaking: "Estou a responder. Podes interromper-me.",
+    idle: "Toca no núcleo para iniciar uma conversa."
+  };
+  $("orbCaption").textContent = captions[state] || captions.idle;
+}
+function addBubble(role, content, persist = true) {
+  const text = String(content || "").trim();
+  if (!text) return;
   const item = document.createElement("article");
   item.className = "bubble " + role;
   const name = document.createElement("b");
   name.textContent = role === "assistant" ? "JARVIS" : "TU";
   const p = document.createElement("p");
-  p.textContent = content;
+  p.textContent = text;
   item.append(name, p);
   messagesEl.append(item);
   messagesEl.scrollTop = messagesEl.scrollHeight;
+  if (persist) {
+    history.push({ role, content: text });
+    history = history.slice(-60);
+    saveHistory();
+  }
 }
 function renderHistory() {
   messagesEl.innerHTML = "";
-  if (!history.length) addBubble("assistant", "Olá, Liedson! Posso ajudar com perguntas, explicações, matemática, tecnologia, programação e muito mais. Para falares comigo, toca na esfera azul acima.");
-  history.forEach(m => addBubble(m.role, m.content));
+  if (!history.length) {
+    addBubble("assistant", "Olá, Liedson. Estou pronto para conversar contigo. Toca no núcleo azul para começares a falar ou escreve uma mensagem abaixo.", false);
+    return;
+  }
+  history.forEach(item => addBubble(item.role === "assistant" ? "assistant" : "user", item.content, false));
 }
-function setStatus(text, online) {
-  const el = $("status");
-  el.textContent = text;
-  el.classList.toggle("online", Boolean(online));
-}
-async function checkHealth() {
+async function startVoice() {
+  if (voiceSession) {
+    const current = voiceSession;
+    voiceSession = null;
+    setVoiceState("", "A terminar conversa…");
+    try { await current.endSession(); } catch {}
+    setVoiceState("", "VOZ EM ESPERA");
+    setStatus("Pronto", true);
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    addBubble("assistant", "Este navegador não disponibiliza acesso ao microfone. Abre o JARVIS num navegador atualizado e permite o acesso ao microfone.");
+    return;
+  }
   try {
-    const r = await fetch("/api/health");
-    const d = await r.json();
-    setStatus(d.groqConfigured ? "Cérebro ligado" : "Configurar Groq", d.groqConfigured);
-  } catch { setStatus("Servidor indisponível", false); }
+    setVoiceState("connecting", "A LIGAR VOZ…");
+    setStatus("A ligar voz");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(track => track.stop());
+    voiceSession = await Conversation.startSession({
+      agentId: AGENT_ID,
+      connectionType: "webrtc",
+      onConnect: () => {
+        setVoiceState("listening", "A OUVIR-TE");
+        setStatus("Voz ligada", true);
+      },
+      onDisconnect: () => {
+        voiceSession = null;
+        setVoiceState("", "VOZ EM ESPERA");
+        setStatus("Pronto", true);
+      },
+      onMessage: event => {
+        const source = event?.source || event?.role || "ai";
+        const message = event?.message || event?.text || event?.content || "";
+        const role = source === "user" ? "user" : "assistant";
+        if (typeof message === "string" && message.trim()) addBubble(role, message);
+      },
+      onModeChange: event => {
+        const mode = event?.mode || "";
+        if (mode === "speaking") setVoiceState("speaking", "JARVIS A FALAR");
+        else if (mode === "listening") setVoiceState("listening", "A OUVIR-TE");
+      },
+      onError: error => {
+        console.error("JARVIS voice error", error);
+        setVoiceState("", "ERRO NA LIGAÇÃO DE VOZ");
+        setStatus("Voz indisponível");
+      }
+    });
+  } catch (error) {
+    console.error(error);
+    voiceSession = null;
+    setVoiceState("", "VOZ EM ESPERA");
+    setStatus("Verificar microfone");
+    const message = error?.message || "Não foi possível iniciar a conversa por voz.";
+    addBubble("assistant", "Não consegui iniciar a voz: " + message + ". Confirma a permissão do microfone e tenta novamente.");
+  }
 }
-function speak(text) {
-  if (!speakEnabled || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "pt-PT";
-  utterance.rate = 1;
-  utterance.onstart = () => setOrbState("speaking");
-  utterance.onend = () => setOrbState("happy");
-  speechSynthesis.speak(utterance);
-}
-function setBusy(value) {
-  busy = value;
-  $("mic").disabled = value;
-  document.querySelector(".send").disabled = value;
-  document.querySelector(".send").textContent = value ? "…" : "➤";
-  if (value) setOrbState("thinking");
-}
-async function sendMessage(message) {
-  if (busy || (!message.trim() && !imageData)) return;
-  const attachedImage = imageData;
-  const visible = message.trim() || (attachedImage ? "Analisa a imagem que anexei." : "");
-  addBubble("user", visible + (attachedImage ? " [imagem anexada]" : ""));
-  promptEl.value = "";
-  imageData = "";
-  attachment.hidden = true;
+orb.addEventListener("click", startVoice);
+
+async function sendText(message) {
+  const prompt = message.trim();
+  if (busy || !prompt) return;
   const prior = history.slice(-12);
-  setBusy(true);
+  addBubble("user", prompt);
+  promptEl.value = "";
+  busy = true;
   const waiting = document.createElement("article");
   waiting.className = "bubble assistant";
-  waiting.textContent = "JARVIS está a pensar…";
+  waiting.innerHTML = "<b>JARVIS</b><p>A pensar…</p>";
   messagesEl.append(waiting);
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, history: prior, image: attachedImage || undefined })
+      body: JSON.stringify({ message: prompt, history: prior })
     });
     const data = await response.json();
     waiting.remove();
     if (!response.ok) throw new Error(data.error || "Não foi possível obter resposta.");
-    const reply = String(data.reply || "Sem resposta.");
-    history.push({ role: "user", content: visible });
-    history.push({ role: "assistant", content: reply });
-    history = history.slice(-40);
-    save();
-    addBubble("assistant", reply);
-    speak(reply);
-    if (!speakEnabled) setOrbState("happy");
+    addBubble("assistant", data.reply || "Não recebi uma resposta.");
   } catch (error) {
     waiting.remove();
-    addBubble("assistant", "Não consegui concluir: " + error.message);
-    setOrbState("");
-  } finally { setBusy(false); }
+    addBubble("assistant", "Não consegui concluir: " + (error.message || "erro de ligação."));
+  } finally { busy = false; }
 }
-form.addEventListener("submit", e => { e.preventDefault(); sendMessage(promptEl.value); });
-promptEl.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  sendText(promptEl.value);
 });
-imageInput.addEventListener("change", () => {
-  const file = imageInput.files?.[0];
-  if (!file) return;
-  if (file.size > 3 * 1024 * 1024) { alert("Escolhe uma imagem com menos de 3 MB."); imageInput.value = ""; return; }
-  const reader = new FileReader();
-  reader.onload = () => {
-    imageData = String(reader.result);
-    attachment.hidden = false;
-    attachment.textContent = "Imagem pronta: " + file.name;
-    const remove = document.createElement("button");
-    remove.textContent = "Remover";
-    remove.type = "button";
-    remove.onclick = () => { imageData = ""; attachment.hidden = true; imageInput.value = ""; };
-    attachment.append(remove);
-  };
-  reader.readAsDataURL(file);
-});
-$("mic").addEventListener("click", () => {
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { addBubble("assistant", "O ditado por voz não está disponível neste navegador. Toca na esfera para iniciar uma conversa natural com JARVIS."); return; }
-  const recognition = new SpeechRecognition();
-  recognition.lang = "pt-PT";
-  recognition.interimResults = false;
-  recognition.onstart = () => setOrbState("listening");
-  recognition.onresult = e => { promptEl.value = e.results[0][0].transcript; setOrbState(""); form.requestSubmit(); };
-  recognition.onerror = () => { addBubble("assistant", "Não consegui ouvir. Verifica a permissão do microfone."); setOrbState(""); };
-  recognition.onend = () => { if (!busy) setOrbState(""); };
-  recognition.start();
-});
-$("speakToggle").addEventListener("click", () => {
-  speakEnabled = !speakEnabled;
-  $("voiceState").textContent = speakEnabled ? "Ativada neste dispositivo" : "Toca na esfera para voz natural";
-  if (!speakEnabled && "speechSynthesis" in window) speechSynthesis.cancel();
+promptEl.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
 });
 $("clearBtn").addEventListener("click", () => {
   if (!confirm("Queres apagar o histórico desta conversa neste dispositivo?")) return;
   history = [];
-  save();
+  saveHistory();
   renderHistory();
 });
-$("searchBtn").addEventListener("click", async () => {
-  const query = prompt("O que queres pesquisar na Internet?");
-  if (!query?.trim()) return;
-  addBubble("user", "Pesquisar: " + query);
-  setOrbState("thinking");
+async function healthCheck() {
   try {
-    const r = await fetch("/api/search", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({query}) });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || "Pesquisa indisponível.");
-    const summary = [d.answer, ...(d.results || []).map(x => x.title + "\n" + x.url + "\n" + x.content)].filter(Boolean).join("\n\n");
-    addBubble("assistant", summary || "Não encontrei resultados.");
-    setOrbState("happy");
-  } catch (e) { addBubble("assistant", e.message); setOrbState(""); }
-});
-let blinkTimer;
-function blink() {
-  orb.classList.add("blink");
-  setTimeout(() => orb.classList.remove("blink"), 150);
-  blinkTimer = setTimeout(blink, 2600 + Math.random() * 3200);
+    const response = await fetch("/api/health");
+    const data = await response.json();
+    setStatus(data.groqConfigured ? "Sistema online" : "Cérebro por configurar", data.groqConfigured);
+  } catch { setStatus("Servidor indisponível"); }
 }
-blinkTimer = setTimeout(blink, 1800);
-document.addEventListener("pointermove", event => {
-  const rect = orb.getBoundingClientRect();
-  const x = Math.max(-4, Math.min(4, (event.clientX - (rect.left + rect.width/2)) / 18));
-  const y = Math.max(-3, Math.min(3, (event.clientY - (rect.top + rect.height/2)) / 22));
-  orb.style.setProperty("--look-x", x + "px");
-  orb.style.setProperty("--look-y", y + "px");
-});
-orb.addEventListener("click", () => {
-  orb.classList.add("happy");
-  setTimeout(() => orb.classList.remove("happy"), 900);
-});
-if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 renderHistory();
-checkHealth();
+healthCheck();
