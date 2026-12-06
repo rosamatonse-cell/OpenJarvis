@@ -123,6 +123,8 @@ function runVoiceCommand(raw){
  }
  const imageMatch=text.match(/(?:jarvis[, ]*)?(?:cria|crie|gera|gere|faz|faca|desenha|desenhe)(?:-me)?\s+(?:(?:uma|um)\s+)?(?:imagem|foto|fotografia|desenho)\s*(?:de|do|da)?\s*(.+)/);
  if(imageMatch){generateImage(imageMatch[1]);return}
+ const channelMatch=text.match(/(?:abre|abrir|inicia|iniciar)\s+(?:(?:o|a|meu|minha)\s+)*(?:canal(?:\s+do\s+youtube)?|youtube\s+studio|studio\s+do\s+youtube)/);
+ if(channelMatch){const studio=/studio/.test(channelMatch[0]);window.open(studio?"https://studio.youtube.com/":"https://www.youtube.com/channel/UCF6A7RLPwy2fk3NyNf_dyuA","_blank","noopener");return}
  const openMatch=text.match(/(?:jarvis[, ]*)?(?:abre|abrir|inicia|iniciar|abre-me)\s+(?:(?:a|o|aplicacao|app)\s+)?(whatsapp|youtube|google|chrome|gmail|mapas|mapa|camera|telefone)/);
  if(openMatch){launchApp(openMatch[1]);return}
 }
@@ -142,7 +144,7 @@ async function sendText(message){
  const prompt=message.trim();if(busy||!prompt)return;
  const normalized=prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
  if(/\b(cria|crie|gera|gere|faz|faca|desenha|desenhe)\b.*\b(imagem|foto|fotografia|desenho)\b/.test(normalized)){addBubble("user",prompt);generateImage(prompt);return}
- if(/\b(desligar|desliga|desligue|abre|abrir|inicia|iniciar)\b/.test(normalized)&&/\b(celular|telefone|telemovel|whatsapp|youtube|gmail|chrome|mapas|mapa)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);return}
+ if(/\b(desligar|desliga|desligue|abre|abrir|inicia|iniciar)\b/.test(normalized)&&/\b(celular|telefone|telemovel|whatsapp|youtube|gmail|chrome|mapas|mapa|canal|studio)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);return}
  const prior=history.slice(-12);addBubble("user",prompt);promptEl.value="";promptEl.style.height="auto";busy=true;
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
  try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession)speakText(data.reply||"Não recebi uma resposta.")}
@@ -166,7 +168,7 @@ if(action==="profile")openTool("Meu perfil pessoal",'<form id="profileForm" clas
 if(action==="search")openTool("Pesquisa na Internet",'<form id="searchForm" class="tool-form"><input id="searchQuery" placeholder="O que queres pesquisar?" required><button class="tool-submit">Pesquisar</button></form><div id="searchResults" class="tool-results"></div>');
 if(action==="reminder")openTool("Criar lembrete",'<form id="reminderForm" class="tool-form"><input id="reminderText" placeholder="O que devo lembrar?" required><input id="reminderTime" type="datetime-local" required><button class="tool-submit">Guardar lembrete</button></form><div id="reminderList" class="tool-results"></div>');
 if(action==="tasks")renderTasks();
-if(action==="apps")openTool("Abrir aplicações",'<div class="app-grid"><button data-open="https://www.google.com">Google</button><button data-open="https://www.youtube.com">YouTube</button><button data-open="https://www.google.com/maps">Mapas</button><button data-open="https://web.whatsapp.com">WhatsApp Web</button><button data-open="https://mail.google.com">Gmail</button></div><p class="tool-note">O Android pode pedir autorização ou abrir a versão web. O controlo integral de outras aplicações exige a futura aplicação Android nativa.</p>');
+if(action==="apps")openTool("Abrir aplicações",'<div class="app-grid"><button data-open="https://www.google.com">Google</button><button data-open="https://www.youtube.com">YouTube</button><button data-open="https://www.youtube.com/channel/UCF6A7RLPwy2fk3NyNf_dyuA">Meu canal DRAEVK</button><button data-open="https://studio.youtube.com/">YouTube Studio</button><button data-open="https://www.google.com/maps">Mapas</button><button data-open="https://web.whatsapp.com">WhatsApp Web</button><button data-open="https://mail.google.com">Gmail</button></div><p class="tool-note">Os atalhos do YouTube abrem o canal público DRAEVK e o painel oficial do YouTube Studio. A gestão depende da sessão Google iniciada no telefone.</p>');
 }));
 content.addEventListener("click",e=>{const b=e.target.closest("[data-open]");if(b)window.open(b.dataset.open,"_blank","noopener")});
 content.addEventListener("submit",async e=>{e.preventDefault();if(e.target.id==="profileForm"){
