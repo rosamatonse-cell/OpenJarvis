@@ -4,7 +4,7 @@
   "description": "Assistente pessoal de inteligência artificial",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7faff",
-  "theme_color": "#f7faff",
+  "background_color": "#050b16",
+  "theme_color": "#050b16",
   "icons": []
 }
