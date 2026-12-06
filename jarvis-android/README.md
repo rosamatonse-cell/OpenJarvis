@@ -17,3 +17,5 @@ This companion is a small native bridge based on the Android integration approac
 
 
 The repository workflow at `.github/workflows/jarvis-android.yml` builds this module on GitHub Actions whenever this directory changes.
+
+Build verification trigger: 2026-12-06T13:03:03.829Z
