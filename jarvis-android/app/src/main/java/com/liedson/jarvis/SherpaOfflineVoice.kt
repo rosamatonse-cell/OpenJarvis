@@ -277,41 +277,49 @@ class SherpaOfflineVoice(
             val utterance = ArrayList<Float>(sampleRate * 8)
             var speechStarted = false
             var silenceFrames = 0
-            var quietFrames = 0
-            while (running.get() && !isClosed) {
-                val count = audio.read(frame, 0, frame.size)
-                if (count <= 0) continue
-                var energy = 0.0
-                for (i in 0 until count) {
-                    val value = frame[i].toDouble()
-                    energy += value * value
+            try {
+                while (running.get() && !isClosed) {
+                    val count = audio.read(frame, 0, frame.size)
+                    if (count <= 0) continue
+                    var energy = 0.0
+                    for (i in 0 until count) {
+                        val value = frame[i].toDouble()
+                        energy += value * value
+                    }
+                    val rms = sqrt(energy / count).toInt()
+                    if (rms > 520) {
+                        speechStarted = true
+                        silenceFrames = 0
+                    } else if (speechStarted) {
+                        silenceFrames++
+                    }
+                    if (speechStarted) {
+                        for (i in 0 until count) utterance.add(frame[i] / 32768.0f)
+                    }
+                    val durationLimit = utterance.size >= sampleRate * 12
+                    val endOfSpeech = speechStarted && silenceFrames >= 4 && utterance.size >= sampleRate / 2
+                    if (durationLimit || endOfSpeech) {
+                        val captured = FloatArray(utterance.size) { utterance[it] }
+                        val text = runCatching { transcribe(captured) }.getOrElse {
+                            notifyError("Falha no reconhecimento offline: ${it.message ?: "erro"}")
+                            ""
+                        }.trim()
+                        if (text.isNotBlank()) {
+                            running.set(false)
+                            notifyResult(text)
+                            break
+                        }
+                        utterance.clear()
+                        speechStarted = false
+                        silenceFrames = 0
+                        notifyListening()
+                    }
                 }
-                val rms = sqrt(energy / count).toInt()
-                if (rms > 520) {
-                    speechStarted = true
-                    silenceFrames = 0
-                    quietFrames = 0
-                } else if (speechStarted) {
-                    silenceFrames++
-                    quietFrames++
-                }
-                if (speechStarted) {
-                    for (i in 0 until count) utterance.add(frame[i] / 32768.0f)
-                }
-                val durationLimit = utterance.size >= sampleRate * 12
-                val endOfSpeech = speechStarted && silenceFrames >= 4 && utterance.size >= sampleRate / 2
-                if (durationLimit || endOfSpeech) {
-                    val captured = FloatArray(utterance.size) { utterance[it] }
-                    utterance.clear()
-                    speechStarted = false
-                    silenceFrames = 0
-                    quietFrames = 0
-                    val text = runCatching { transcribe(captured) }.getOrElse {
-                        notifyError("Falha no reconhecimento offline: ${it.message ?: "erro"}")
-                        ""
-                    }.trim()
-                    if (text.isNotBlank()) notifyResult(text) else notifyListening()
-                }
+            } finally {
+                runCatching { audio.stop() }
+                runCatching { audio.release() }
+                if (recorder === audio) recorder = null
+                captureThread = null
             }
         }, "JarvisSherpaMic").apply { start() }
     }
@@ -329,10 +337,13 @@ class SherpaOfflineVoice(
     }
 
     private fun stopCapture() {
-        runCatching { recorder?.stop() }
-        runCatching { recorder?.release() }
-        recorder = null
-        captureThread = null
+        val audio = recorder
+        runCatching { audio?.stop() }
+        if (captureThread !== Thread.currentThread()) {
+            runCatching { captureThread?.join(350) }
+        }
+        runCatching { audio?.release() }
+        if (recorder === audio) recorder = null
     }
 
     fun shutdown() {
