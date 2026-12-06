@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -22,6 +23,7 @@ class MainActivity : Activity() {
     private val homeUrl = "https://jarvis-ai-lfc.onrender.com/"
     private var pendingWebPermission: PermissionRequest? = null
     private val micRequestCode = 7102
+    private val overlayRequestCode = 7103
     private var pendingNativeSpeech = false
     private var pendingWakeMode = false
     private var pendingWakeText: String? = null
@@ -41,12 +43,14 @@ class MainActivity : Activity() {
                 evaluateJs("window.onJarvisNativeSpeechResult && window.onJarvisNativeSpeechResult(" + JSONObject.quote(text) + ")")
             }
             override fun onError(message: String) {
+                updateWakeOrbSpeaking(false)
                 evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" + JSONObject.quote(message) + ")")
             }
             override fun onListening() {
                 evaluateJs("window.onJarvisNativeSpeechReady && window.onJarvisNativeSpeechReady()")
             }
             override fun onSpeechFinished() {
+                updateWakeOrbSpeaking(false)
                 evaluateJs("window.onJarvisNativeSpeechEnded && window.onJarvisNativeSpeechEnded()")
             }
         })
@@ -114,12 +118,18 @@ class MainActivity : Activity() {
         @JavascriptInterface fun isAvailable(): Boolean = true
         @JavascriptInterface fun startListening() { runOnUiThread { startOfflineListening() } }
         @JavascriptInterface fun stopListening() { runOnUiThread { offlineVoice.stopListening() } }
-        @JavascriptInterface fun speak(text: String) { offlineVoice.speak(text) }
+        @JavascriptInterface fun speak(text: String) { updateWakeOrbSpeaking(true); offlineVoice.speak(text) }
         @JavascriptInterface fun enableWakeWord() { runOnUiThread { enableWakeWordMode() } }
         @JavascriptInterface fun disableWakeWord() { runOnUiThread { disableWakeWordMode() } }
     }
 
     private fun enableWakeWordMode() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Autoriza “Mostrar sobre outras aplicações” para a esfera flutuante do JARVIS.", Toast.LENGTH_LONG).show()
+            val overlayIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(overlayIntent, overlayRequestCode)
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeMode = true
             if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
@@ -129,6 +139,15 @@ class MainActivity : Activity() {
             .putBoolean(JarvisWakeService.KEY_ENABLED, true).apply()
         startWakeService()
         Toast.makeText(this, "Modo JARVIS ativado. Diz “Jarvis” para chamar o assistente.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun updateWakeOrbSpeaking(speaking: Boolean) {
+        val enabled = getSharedPreferences(JarvisWakeService.PREFS, MODE_PRIVATE)
+            .getBoolean(JarvisWakeService.KEY_ENABLED, false)
+        if (!enabled) return
+        val action = if (speaking) JarvisWakeService.ACTION_SPEAK_START else JarvisWakeService.ACTION_SPEAK_END
+        val serviceIntent = Intent(this, JarvisWakeService::class.java).setAction(action)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
     }
 
     private fun startWakeService() {
@@ -183,6 +202,15 @@ class MainActivity : Activity() {
                 if (granted) offlineVoice.startListening()
                 else evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" + JSONObject.quote("Permite o microfone para usar a voz offline.") + ")")
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == overlayRequestCode) {
+            if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) enableWakeWordMode()
+            else Toast.makeText(this, "Sem esta autorização, o Android não permite mostrar a esfera por cima de outras aplicações.", Toast.LENGTH_LONG).show()
         }
     }
 
