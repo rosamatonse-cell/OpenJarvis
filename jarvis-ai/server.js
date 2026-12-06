@@ -38,7 +38,8 @@ function readBody(req, limit = 5 * 1024 * 1024) {
 
 
 function needsFreshInfo(text) {
-  return /\b(hoje|agora|atual|atualidade|noticia|noticias|ultima hora|ultimas|recentemente|esta semana|este mes|ontem|amanha|quem e o atual|preco atual|resultado de hoje|tempo real)\b/i.test(text);
+  const normalized = String(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return /\b(hoje|agora|atual|atualidade|noticia|noticias|ultima hora|ultimas|recentemente|esta semana|este mes|ontem|amanha|quem e o atual|preco atual|resultado de hoje|tempo real|o que acontece|acontecimentos|presidente|primeiro ministro|governo|economia)\b/i.test(normalized);
 }
 
 async function getCurrentContext(query) {
