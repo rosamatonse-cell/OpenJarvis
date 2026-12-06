@@ -18,7 +18,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         fun requestPowerMenu(context: Context) {
             val service = active
             if (service != null) {
-                service.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
             } else {
                 runCatching {
                     context.startActivity(
