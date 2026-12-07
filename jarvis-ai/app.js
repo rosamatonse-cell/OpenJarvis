@@ -11,24 +11,25 @@ function addBubble(role,content,persist=true){const value=String(content||"").tr
 function renderHistory(){messagesEl.innerHTML="";if(!history.length){addBubble("assistant","Olá, Liedson. Estou aqui. Podemos conversar sobre qualquer assunto.",false);return}history.forEach(x=>addBubble(x.role==="assistant"?"assistant":"user",x.content,false))}
 async function speakText(text){
  const value=String(text||"").trim();if(!value)return;
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&voiceSession){
-  try{window.JarvisAndroid.stopListening()}catch{}
- }
+ if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&voiceSession){try{window.JarvisAndroid.stopListening()}catch{}}
  setVoiceState("speaking","JARVIS A FALAR · ELEVENLABS");
  try{
   const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:value})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"ElevenLabs indisponível.");
-  const audio=new Audio("data:audio/mpeg;base64,"+data.audio);
-  audio.volume=1;
-  const finished=new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(new Error("Não foi possível reproduzir o áudio ElevenLabs."))});
-  await audio.play();
-  await finished;
-  return;
+  if(!data.audio)throw new Error("O ElevenLabs não devolveu áudio.");
+  if(!audioContext)audioContext=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioContext.state==="suspended")await audioContext.resume();
+  const binary=atob(data.audio),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  const buffer=await audioContext.decodeAudioData(bytes.buffer);
+  const source=audioContext.createBufferSource(),gain=audioContext.createGain();
+  source.buffer=buffer;gain.gain.value=1.35;source.connect(gain);gain.connect(audioContext.destination);
+  await new Promise((resolve,reject)=>{source.onended=resolve;try{source.start(0)}catch(error){reject(error)}});
  }catch(error){
   console.warn("JARVIS ElevenLabs voice:",error);
   setVoiceState("","ELEVENLABS INDISPONÍVEL");
-  addBubble("assistant","Não consegui reproduzir a voz online: "+(error.message||"erro de ligação")+". Verifica a Internet ou a quota da API.");
+  addBubble("assistant","Não consegui reproduzir a voz online: "+(error.message||"erro de ligação")+". Verifica a Internet, o volume multimédia ou a quota ElevenLabs.");
  }
 }
 let jarvisMediaStream=null,jarvisRecorder=null,jarvisAudioChunks=[];
@@ -124,10 +125,11 @@ function nativeCommand(action,params={}){
 function launchApp(name){
  const key=name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
  const nativeNames={whatsapp:"whatsapp",youtube:"youtube",gmail:"gmail",maps:"maps",mapa:"maps",chrome:"chrome"};
- if(nativeNames[key]){nativeCommand("open",{app:nativeNames[key]});return true}
+ if(nativeNames[key]&&window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){nativeCommand("open",{app:nativeNames[key]});return true}
  const target=appTargets[key];if(!target)return false;
- addBubble("assistant","A tentar abrir "+name+" no teu Android.");
- if(target.url.startsWith("http")){window.open(target.url,"_blank","noopener");return true}
+ addBubble("assistant","A abrir "+name+" no navegador.");
+ if(target.url.startsWith("http")){location.assign(target.url);return true}
+ if(!window.JarvisAndroid||!window.JarvisAndroid.isAvailable()){if(target.fallback){location.assign(target.fallback);return true}return false}
  const fallback=target.fallback;
  let finished=false;
  const timer=setTimeout(()=>{if(!finished&&fallback)window.open(fallback,"_blank","noopener")},900);
@@ -135,7 +137,7 @@ function launchApp(name){
  return true;
 }
 function generateImage(prompt){
- const clean=prompt.replace(/^(cria|crie|gera|gere|faz|faca|faz-me|cria-me)\s+(uma\s+)?(imagem|foto|fotografia|desenho)\s*(de|do|da)?\s*/i,"").trim();
+ const clean=prompt.replace(/^(cria|criar|crie|gera|gerar|gere|faz|faca|faz-me|cria-me)\s+(uma\s+)?(imagem|foto|fotografia|desenho)\s*(de|do|da)?\s*/i,"").trim();
  if(!clean){addBubble("assistant","Diz: cria uma imagem de um carro futurista, por exemplo.");return}
  openTool("GERAÇÃO DE IMAGEM",'<div class="tool-results"><p id="imageStatus">A preparar a imagem…</p><img id="generatedImage" alt="Imagem gerada pelo JARVIS" style="display:none;width:100%;max-width:520px;border-radius:16px"><a id="imageOpen" class="result-link" target="_blank" rel="noopener" style="display:none">Abrir imagem</a></div>');
  const url="https://image.pollinations.ai/prompt/"+encodeURIComponent(clean)+"?width=1024&height=1024&nologo=true&safe=true";
@@ -150,7 +152,7 @@ function runVoiceCommand(raw){
  if(/\b(desligar|desliga|desligue|apagar|desative)\b/.test(text)&&/\b(celular|telefone|telemovel|aparelho|dispositivo)\b/.test(text)){
    nativeCommand("power_off");return;
  }
- const imageMatch=text.match(/(?:jarvis[, ]*)?(?:cria|crie|gera|gere|faz|faca|desenha|desenhe)(?:-me)?\s+(?:(?:uma|um)\s+)?(?:imagem|foto|fotografia|desenho)\s*(?:de|do|da)?\s*(.+)/);
+ const imageMatch=text.match(/(?:jarvis[, ]*)?(?:cria|criar|crie|gera|gerar|gere|faz|faca|desenha|desenhe)(?:-me)?\s+(?:(?:uma|um)\s+)?(?:imagem|foto|fotografia|desenho)\s*(?:de|do|da)?\s*(.+)/);
  if(imageMatch){generateImage(imageMatch[1]);return}
  const channelMatch=text.match(/(?:jarvis[, ]*)?(?:abre|abrir|inicia|iniciar)\s+(?:(?:o|a|meu|minha)\s+)*(?:canal(?:\s+do\s+youtube)?|youtube\s+studio|studio\s+do\s+youtube)/);
  if(channelMatch){const studio=/studio/.test(channelMatch[0]);window.open(studio?"https://studio.youtube.com/":"https://www.youtube.com/channel/UCF6A7RLPwy2fk3NyNf_dyuA","_blank","noopener");return}
@@ -172,7 +174,7 @@ orb.addEventListener("click",()=>{boostVoiceOutput();startVoice()});
 async function sendText(message){
  const prompt=message.trim();if(busy||!prompt)return;
  const normalized=prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
- if(/\b(cria|crie|gera|gere|faz|faca|desenha|desenhe)\b.*\b(imagem|foto|fotografia|desenho)\b/.test(normalized)){addBubble("user",prompt);generateImage(prompt);return}
+ if(/\b(cria|criar|crie|gera|gerar|gere|faz|faca|desenha|desenhe)\b.*\b(imagem|foto|fotografia|desenho)\b.test(normalized)){addBubble("user",prompt);generateImage(prompt);return}
  if(/\b(desligar|desliga|desligue|abre|abrir|inicia|iniciar)\b/.test(normalized)&&/\b(celular|telefone|telemovel|whatsapp|youtube|gmail|chrome|mapas|mapa|canal|studio)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);return}
  const prior=history.slice(-12);addBubble("user",prompt);promptEl.value="";promptEl.style.height="auto";busy=true;
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
