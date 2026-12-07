@@ -81,10 +81,9 @@ async function getCurrentContext(query) {
       api_key: process.env.TAVILY_API_KEY,
       query,
       search_depth: "advanced",
-      topic: "news",
+      topic: "general",
       max_results: 6,
-      include_answer: true,
-      days: 7
+      include_answer: true
     })
   });
   const data = await response.json();
@@ -203,7 +202,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readBody(req, 8 * 1024 * 1024);
       const audioData = String(body.audio || "");
-      const match = audioData.match(/^data:(audio\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
+      const match = audioData.match(/^data:(audio\/[a-zA-Z0-9.+-]+)(?:;[^;,]+)*;base64,([A-Za-z0-9+/=]+)$/);
       if (!match) return send(res, 400, { error: "Formato de áudio inválido." });
       const buffer = Buffer.from(match[2], "base64");
       if (!buffer.length || buffer.length > 5 * 1024 * 1024) return send(res, 413, { error: "O áudio está vazio ou excede 5 MB." });
@@ -212,6 +211,7 @@ const server = http.createServer(async (req, res) => {
       form.append("file", new Blob([buffer], { type: match[1] }), "jarvis-audio." + ext);
       form.append("model", process.env.GROQ_STT_MODEL || "whisper-large-v3-turbo");
       form.append("language", "pt");
+      form.append("prompt", "Português de Moçambique. Nomes e comandos: Liedson, JARVIS, YouTube, WhatsApp, Gmail.");
       form.append("response_format", "json");
       const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
