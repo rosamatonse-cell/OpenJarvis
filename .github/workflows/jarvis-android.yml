@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "jarvis-android/**"
+      - "jarvis-ai/**"
       - ".github/workflows/jarvis-android.yml"
 jobs:
   build:
@@ -17,6 +18,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Test JavaScript syntax
+        run: |
+          node --check jarvis-ai/app.js
+          node --check jarvis-ai/server.js
       - name: Build lightweight online APK (no offline voice models)
         run: gradle -p jarvis-android --no-daemon assembleDebug
       - name: Verify APK size
