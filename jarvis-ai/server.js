@@ -104,6 +104,7 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       assistant: "JARVIS AI",
       groqConfigured: Boolean(process.env.GROQ_API_KEY),
+      elevenLabsConfigured: Boolean(process.env.ELEVENLABS_API_KEY),
       searchConfigured: Boolean(process.env.TAVILY_API_KEY),
       openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
       openaiRequestsRemaining: Math.max(0, OPENAI_DAILY_REQUEST_LIMIT - openaiRequestsToday),
@@ -194,6 +195,46 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { reply: groqData.choices?.[0]?.message?.content || "Não recebi uma resposta.", provider: "groq" });
     } catch (error) {
       return send(res, 500, { error: error.message || "Erro interno do JARVIS." });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/tts") {
+    if (!process.env.ELEVENLABS_API_KEY) {
+      return send(res, 503, { error: "ElevenLabs ainda não está configurado no servidor." });
+    }
+    try {
+      const body = await readBody(req, 20000);
+      const text = String(body.text || "").trim().slice(0, 2500);
+      if (!text) return send(res, 400, { error: "Texto vazio para sintetizar." });
+      const voiceId = process.env.ELEVENLABS_VOICE_ID || "aLFUti4k8YKvtQGXv0UO";
+      const modelId = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
+      const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "?output_format=mp3_44100_128", {
+        method: "POST",
+        headers: {
+          "xi-api-key": process.env.ELEVENLABS_API_KEY,
+          "Content-Type": "application/json",
+          "Accept": "audio/mpeg"
+        },
+        body: JSON.stringify({
+          text,
+          model_id: modelId,
+          voice_settings: { stability: 0.48, similarity_boost: 0.78, style: 0.25, use_speaker_boost: true }
+        })
+      });
+      if (!response.ok) {
+        const detail = (await response.text()).slice(0, 1000);
+        console.warn("JARVIS ElevenLabs TTS:", response.status, detail);
+        return send(res, response.status, { error: response.status === 401 || response.status === 403
+          ? "A chave ou a permissão ElevenLabs não é válida."
+          : response.status === 429
+            ? "O limite de utilização do ElevenLabs foi atingido."
+            : "ElevenLabs não conseguiu gerar a voz neste momento." });
+      }
+      const audio = Buffer.from(await response.arrayBuffer()).toString("base64");
+      return send(res, 200, { audio, format: "audio/mpeg", provider: "elevenlabs" });
+    } catch (error) {
+      console.warn("JARVIS ElevenLabs TTS:", error.message);
+      return send(res, 502, { error: "Falha ao contactar o serviço de voz ElevenLabs." });
     }
   }
 
