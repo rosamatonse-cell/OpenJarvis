@@ -104,7 +104,7 @@ window.onJarvisNativeSpeechUnavailable=function(){voiceSession=false;setVoiceSta
 
 let lastVoiceCommand="",lastVoiceCommandAt=0;
 const appTargets={
- whatsapp:{url:"whatsapp://",fallback:"https://www.whatsapp.com/"},
+ whatsapp:{url:"whatsapp://",fallback:"https://web.whatsapp.com/"},
  youtube:{url:"vnd.youtube://",fallback:"https://www.youtube.com/"},
  google:{url:"https://www.google.com/",fallback:"https://www.google.com/"},
  chrome:{url:"googlechrome://",fallback:"https://www.google.com/chrome/"},
