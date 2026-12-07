@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingSpeech = false
     private val micRequestCode = 7102
+    private var pendingWebPermission: PermissionRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,9 +60,12 @@ class MainActivity : Activity() {
                 val trusted = request.origin.scheme == "https" && request.origin.host == "jarvis-ai-lfc.onrender.com"
                 val wantsMic = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
                 if (trusted && wantsMic) runOnUiThread {
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                    else request.deny()
+                    } else {
+                        pendingWebPermission = request
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), micRequestCode)
+                    }
                 } else runOnUiThread { request.deny() }
             }
         }
@@ -70,8 +74,8 @@ class MainActivity : Activity() {
 
     private inner class JarvisVoiceBridge {
         @JavascriptInterface fun isAvailable(): Boolean = true
-        @JavascriptInterface fun startListening() { runOnUiThread { beginOnlineSpeech() } }
-        @JavascriptInterface fun stopListening() { runOnUiThread { stopOnlineSpeech() } }
+        @JavascriptInterface fun startListening() { runOnUiThread { evaluateJs("window.startJarvisRecording && window.startJarvisRecording()") } }
+        @JavascriptInterface fun stopListening() { runOnUiThread { evaluateJs("window.stopJarvisRecording && window.stopJarvisRecording()") } }
         @JavascriptInterface fun speak(text: String) {
             runOnUiThread {
                 evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" +
@@ -150,10 +154,17 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == micRequestCode && pendingSpeech) {
-            pendingSpeech = false
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) beginOnlineSpeech()
-            else evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" + JSONObject.quote("Permite o microfone nas definições do JARVIS.") + ")")
+        if (requestCode == micRequestCode) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingWebPermission?.let { request ->
+                if (granted) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny()
+                pendingWebPermission = null
+            }
+            if (pendingSpeech) {
+                pendingSpeech = false
+                if (granted) beginOnlineSpeech()
+                else evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" + JSONObject.quote("Permite o microfone nas definições do JARVIS.") + ")")
+            }
         }
     }
 
