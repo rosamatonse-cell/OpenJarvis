@@ -174,7 +174,7 @@ orb.addEventListener("click",()=>{boostVoiceOutput();startVoice()});
 async function sendText(message){
  const prompt=message.trim();if(busy||!prompt)return;
  const normalized=prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
- if(/\b(cria|criar|crie|gera|gerar|gere|faz|faca|desenha|desenhe)\b.*\b(imagem|foto|fotografia|desenho)\b.test(normalized)){addBubble("user",prompt);generateImage(prompt);return}
+ if(/\b(cria|criar|crie|gera|gerar|gere|faz|faca|desenha|desenhe)\b.*\b(imagem|foto|fotografia|desenho)\b/.test(normalized)){addBubble("user",prompt);generateImage(prompt);return}
  if(/\b(desligar|desliga|desligue|abre|abrir|inicia|iniciar)\b/.test(normalized)&&/\b(celular|telefone|telemovel|whatsapp|youtube|gmail|chrome|mapas|mapa|canal|studio)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);return}
  const prior=history.slice(-12);addBubble("user",prompt);promptEl.value="";promptEl.style.height="auto";busy=true;
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
