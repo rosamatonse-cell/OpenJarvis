@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -24,6 +26,8 @@ import java.util.Locale
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var speechRecognizer: SpeechRecognizer? = null
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
     private var pendingSpeech = false
     private val micRequestCode = 7102
     private var pendingWebPermission: PermissionRequest? = null
@@ -33,6 +37,32 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(5, 11, 22)
         window.navigationBarColor = Color.rgb(5, 11, 22)
         buildWebApp()
+        textToSpeech = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                val engine = textToSpeech
+                val pt = Locale("pt", "PT")
+                val br = Locale("pt", "BR")
+                val selected = when {
+                    engine?.isLanguageAvailable(pt) ?: TextToSpeech.LANG_NOT_SUPPORTED >= TextToSpeech.LANG_AVAILABLE -> pt
+                    engine?.isLanguageAvailable(br) ?: TextToSpeech.LANG_NOT_SUPPORTED >= TextToSpeech.LANG_AVAILABLE -> br
+                    else -> Locale.getDefault()
+                }
+                engine?.language = selected
+                engine?.setSpeechRate(0.96f)
+                engine?.setPitch(0.98f)
+                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        evaluateJs("window.onJarvisNativeTtsDone && window.onJarvisNativeTtsDone()")
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        evaluateJs("window.onJarvisNativeTtsError && window.onJarvisNativeTtsError('O mecanismo de voz Android falhou.')")
+                    }
+                })
+            }
+        }
         webView.loadUrl("https://jarvis-ai-lfc.onrender.com/")
     }
 
@@ -78,8 +108,17 @@ class MainActivity : Activity() {
         @JavascriptInterface fun stopListening() { runOnUiThread { evaluateJs("window.stopJarvisRecording && window.stopJarvisRecording()") } }
         @JavascriptInterface fun speak(text: String) {
             runOnUiThread {
-                evaluateJs("window.onJarvisNativeVoiceError && window.onJarvisNativeVoiceError(" +
-                    JSONObject.quote("A voz local foi desativada nesta versão leve. A resposta falada usa a ligação online.") + ")")
+                val engine = textToSpeech
+                if (!ttsReady || engine == null) {
+                    evaluateJs("window.onJarvisNativeTtsError && window.onJarvisNativeTtsError(" +
+                        JSONObject.quote("A voz Android ainda não está pronta. Verifica se existe um mecanismo de conversão de texto em voz instalado.") + ")")
+                    return@runOnUiThread
+                }
+                val result = engine.speak(text.take(2500), TextToSpeech.QUEUE_FLUSH, Bundle(), "jarvis_reply")
+                if (result == TextToSpeech.ERROR) {
+                    evaluateJs("window.onJarvisNativeTtsError && window.onJarvisNativeTtsError(" +
+                        JSONObject.quote("O Android não conseguiu iniciar a voz.") + ")")
+                }
             }
         }
         @JavascriptInterface fun enableWakeWord() {
@@ -170,6 +209,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopOnlineSpeech()
+        runCatching { textToSpeech?.stop(); textToSpeech?.shutdown() }
+        textToSpeech = null
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.removeJavascriptInterface("JarvisAndroid")
