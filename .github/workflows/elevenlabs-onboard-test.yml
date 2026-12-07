@@ -1,0 +1,33 @@
+name: ElevenLabs CLI onboard test
+on:
+  push:
+    branches:
+      - elevenlabs-onboard-test
+    paths:
+      - ".github/workflows/elevenlabs-onboard-test.yml"
+      - "jarvis-ai/.elevenlabs-onboard-trigger"
+jobs:
+  onboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run requested ElevenLabs onboarding command
+        working-directory: jarvis-ai
+        shell: bash
+        run: |
+          set +e
+          timeout 120s npx -y @elevenlabs/cli@latest onboard init 2>&1 | tee ../elevenlabs-onboard-output.txt
+          code=${PIPESTATUS[0]}
+          echo "CLI_EXIT_CODE=$code" | tee -a ../elevenlabs-onboard-output.txt
+          echo "GENERATED_FILES:" | tee -a ../elevenlabs-onboard-output.txt
+          git status --short | tee -a ../elevenlabs-onboard-output.txt
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elevenlabs-onboard-output
+          path: elevenlabs-onboard-output.txt
+          if-no-files-found: warn
