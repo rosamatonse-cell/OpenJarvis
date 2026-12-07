@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),messagesEl=$("messages"),form=$("chatForm"),promptEl=$("prompt"),orb=$("jarvisOrb");
-let history=[],voiceSession=false,busy=false,audioContext=null,pendingVoiceRestart=false;
+let history=[],voiceSession=false,busy=false,audioContext=null,pendingVoiceRestart=false,voiceStarting=false;
 let profileData={name:"",birthDate:"",age:"",neighborhood:"",city:"",country:""};
 try{profileData={...profileData,...JSON.parse(localStorage.getItem("jarvis-profile-v1")||"{}")}}catch{}
 function profileForAI(){return {name:String(profileData.name||"").slice(0,80),age:String(profileData.age||"").slice(0,3),city:String(profileData.city||"").slice(0,80),country:String(profileData.country||"").slice(0,80)}}
@@ -33,7 +33,8 @@ async function speakText(text){
 }
 let jarvisMediaStream=null,jarvisRecorder=null,jarvisAudioChunks=[];
 async function startJarvisRecording(){
- if(!voiceSession)return;
+ if(!voiceSession||voiceStarting||jarvisRecorder?.state==="recording")return;
+ voiceStarting=true;
  try{
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error("Este Android não disponibiliza gravação de áudio.");
   jarvisMediaStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -54,14 +55,15 @@ async function startJarvisRecording(){
     voiceSession=true;setVoiceState("connecting","JARVIS A PENSAR…");await sendText(recognized);
    }catch(error){voiceSession=false;setVoiceState("","TRANSCRIÇÃO INDISPONÍVEL");addBubble("assistant","Não consegui transcrever o áudio: "+error.message)}
   };
+  if(!voiceSession){jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null;jarvisRecorder=null;return}
   jarvisRecorder.start();setVoiceState("listening","A OUVIR-TE · TOCA NA ESFERA PARA TERMINAR");setStatus("MICROFONE ATIVO",true);
  }catch(error){voiceSession=false;setVoiceState("","MICROFONE INDISPONÍVEL");addBubble("assistant","Não consegui abrir o microfone: "+error.message+". Confirma a permissão do JARVIS.")}
+ finally{voiceStarting=false}
 }
 function stopJarvisRecording(){if(jarvisRecorder&&jarvisRecorder.state!=="inactive")jarvisRecorder.stop();else{jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null}}
 function startVoice(){
- if(voiceSession){voiceSession=false;stopJarvisRecording();if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.stopListening();setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true);return}
- voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A INICIAR MICROFONE…");setStatus("A INICIAR VOZ");
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.startListening();else startJarvisRecording();
+ if(voiceSession&&(voiceStarting||jarvisRecorder?.state==="recording")){voiceSession=false;stopJarvisRecording();setVoiceState("connecting","A PROCESSAR A TUA FALA…");setStatus("A PROCESSAR ÁUDIO");return}
+ voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A PEDIR ACESSO AO MICROFONE…");setStatus("A INICIAR VOZ");startJarvisRecording();
 }
 window.onJarvisWakeCommand=function(spoken){
  const raw=String(spoken||"").trim();
@@ -176,7 +178,7 @@ async function sendText(message){
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
  try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession)await speakText(data.reply||"Não recebi uma resposta.")}
  catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".");if(voiceSession)await speakText("Não consegui concluir o pedido. Verifica a ligação à internet.")}
- finally{busy=false;if(pendingVoiceRestart){pendingVoiceRestart=false;resumeNativeListening()}}
+ finally{busy=false;if(pendingVoiceRestart){pendingVoiceRestart=false;resumeNativeListening()}else if(voiceSession){setTimeout(()=>{if(voiceSession&&!busy&&!voiceStarting&&jarvisRecorder?.state!=="recording")startJarvisRecording()},350)}}
 }
 form.addEventListener("submit",e=>{e.preventDefault();sendText(promptEl.value)});promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,100)+"px"});
 $("clearBtn").addEventListener("click",()=>{if(!confirm("Queres apagar o histórico desta conversa neste dispositivo?"))return;history=[];saveHistory();renderHistory()});
@@ -203,6 +205,6 @@ function scheduleReminder(item){const delay=new Date(item.when).getTime()-Date.n
 function showReminders(){const out=$("reminderList");if(!out)return;const list=JSON.parse(localStorage.getItem("jarvis-reminders")||"[]");out.innerHTML="";list.filter(x=>!x.done).sort((a,b)=>a.when.localeCompare(b.when)).forEach(x=>{const p=document.createElement("p");p.textContent=new Date(x.when).toLocaleString()+" — "+x.text;out.append(p)});if(!list.some(x=>!x.done))out.textContent="Ainda não tens lembretes."}
 function renderTasks(){const tasks=JSON.parse(localStorage.getItem("jarvis-tasks")||"[]");openTool("Lista de tarefas",'<form id="taskForm" class="tool-form"><input id="taskText" placeholder="Adicionar uma tarefa…" required><button class="tool-submit">Adicionar</button></form><div id="taskList" class="tool-results"></div>');const draw=()=>{const box=$("taskList");box.innerHTML="";const current=JSON.parse(localStorage.getItem("jarvis-tasks")||"[]");current.forEach(t=>{const row=document.createElement("label");row.className="task-row";const cb=document.createElement("input");cb.type="checkbox";cb.checked=t.done;cb.addEventListener("change",()=>{t.done=cb.checked;localStorage.setItem("jarvis-tasks",JSON.stringify(current));draw()});const span=document.createElement("span");span.textContent=t.text;span.style.textDecoration=t.done?"line-through":"none";row.append(cb,span);box.append(row)})};$("taskForm").addEventListener("submit",e=>{e.preventDefault();const current=JSON.parse(localStorage.getItem("jarvis-tasks")||"[]");current.push({text:$("taskText").value.trim(),done:false});localStorage.setItem("jarvis-tasks",JSON.stringify(current));$("taskText").value="";draw()});draw()}
 function healthCheck(){fetch("/api/health").then(r=>r.json()).then(data=>setStatus(data.groqConfigured?"SISTEMA ONLINE":"CÉREBRO POR CONFIGURAR",!!data.groqConfigured)).catch(()=>setStatus("SERVIDOR INDISPONÍVEL"))}
-renderHistory();healthCheck();JSON.parse(localStorage.getItem("jarvis-reminders")||"[]").filter(x=>!x.done).forEach(scheduleReminder);
+renderHistory();setStatus("PRONTO · LIGAÇÃO SOB PEDIDO",true);JSON.parse(localStorage.getItem("jarvis-reminders")||"[]").filter(x=>!x.done).forEach(scheduleReminder);
 
 if("serviceWorker"in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("/sw.js").catch(error=>console.warn("JARVIS offline shell:",error))}
