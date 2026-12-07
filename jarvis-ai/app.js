@@ -9,6 +9,14 @@ function setStatus(label,online=false){const el=$("status");el.innerHTML='<span 
 function setVoiceState(state,label){orb.classList.remove("connecting","listening","speaking");if(state)orb.classList.add(state);$("voiceLabel").textContent=label;$("voiceDot").classList.toggle("active",!!state);const captions={connecting:"A estabelecer ligação segura…",listening:"Estou a ouvir-te. Podes falar naturalmente.",speaking:"Estou a responder. Podes interromper-me.",idle:"Olá, Liedson. Toca no núcleo para falar comigo."};$("orbCaption").textContent=captions[state]||captions.idle}
 function addBubble(role,content,persist=true){const value=String(content||"").trim();if(!value)return;const item=document.createElement("article");item.className="message "+role;const avatar=document.createElement("span");avatar.className="message-avatar";avatar.textContent=role==="assistant"?"J":"L";const body=document.createElement("div");body.className="message-content";const author=document.createElement("span");author.className="message-author";author.textContent=role==="assistant"?"JARVIS":"TU";const p=document.createElement("p");p.textContent=value;body.append(author,p);item.append(avatar,body);messagesEl.append(item);messagesEl.scrollTop=messagesEl.scrollHeight;if(persist){history.push({role,content:value});history=history.slice(-60);saveHistory()}}
 function renderHistory(){messagesEl.innerHTML="";if(!history.length){addBubble("assistant","Olá, Liedson. Estou aqui. Podemos conversar sobre qualquer assunto.",false);return}history.forEach(x=>addBubble(x.role==="assistant"?"assistant":"user",x.content,false))}
+function speakWithAndroidVoice(value){
+ return new Promise((resolve,reject)=>{
+  if(!window.JarvisAndroid||typeof window.JarvisAndroid.speak!=="function"){reject(new Error("Ponte de voz Android indisponível."));return}
+  window.onJarvisNativeTtsDone=()=>{window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;resolve()};
+  window.onJarvisNativeTtsError=message=>{window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;reject(new Error(String(message||"A voz Android falhou.")))};
+  try{window.JarvisAndroid.speak(value)}catch(error){window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;reject(error)}
+ });
+}
 function speakWithDeviceVoice(value){
  return new Promise((resolve,reject)=>{
   if(!("speechSynthesis"in window)||!("SpeechSynthesisUtterance"in window)){reject(new Error("Não existe uma voz alternativa disponível neste navegador."));return}
@@ -45,8 +53,9 @@ async function speakText(text){
  }catch(error){
   console.warn("JARVIS ElevenLabs voice; trying fallback:",error);
   try{
-   setVoiceState("speaking","JARVIS A FALAR · VOZ ALTERNATIVA");
-   await speakWithDeviceVoice(value);
+   setVoiceState("speaking","JARVIS A FALAR · VOZ ANDROID");
+   if(window.JarvisAndroid&&typeof window.JarvisAndroid.speak==="function")await speakWithAndroidVoice(value);
+   else await speakWithDeviceVoice(value);
   }catch(fallbackError){
    console.warn("JARVIS fallback voice:",fallbackError);
    setVoiceState("","VOZ INDISPONÍVEL");
