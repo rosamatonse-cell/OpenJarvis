@@ -1,4 +1,4 @@
-name: Build JARVIS Android companion
+name: Build lightweight JARVIS Android
 on:
   workflow_dispatch:
   push:
@@ -17,30 +17,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Bundle offline Portuguese voice models into the APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          BASE="jarvis-android/app/src/main/assets/models"
-          ASR="$BASE/whisper-tiny-pt"
-          TTS="$BASE/piper-pt-pt"
-          mkdir -p "$ASR" "$TTS"
-          curl -fL --retry 4 --retry-all-errors "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx" -o "$ASR/tiny-encoder.int8.onnx"
-          curl -fL --retry 4 --retry-all-errors "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-decoder.int8.onnx" -o "$ASR/tiny-decoder.int8.onnx"
-          curl -fL --retry 4 --retry-all-errors "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt" -o "$ASR/tiny-tokens.txt"
-          curl -fL --retry 4 --retry-all-errors "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/pt_PT-tugao-medium.onnx" -o "$TTS/pt_PT-tugao-medium.onnx"
-          curl -fL --retry 4 --retry-all-errors "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/tokens.txt" -o "$TTS/tokens.txt"
-          curl -fL --retry 4 --retry-all-errors "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2" -o /tmp/espeak-ng-data.tar.bz2
-          tar -xjf /tmp/espeak-ng-data.tar.bz2 -C "$TTS"
-          test -s "$ASR/tiny-encoder.int8.onnx"
-          test -s "$ASR/tiny-decoder.int8.onnx"
-          test -s "$TTS/pt_PT-tugao-medium.onnx"
-          test -d "$TTS/espeak-ng-data"
-          du -sh "$BASE"
-      - name: Build debug APK with bundled models
+      - name: Build lightweight online APK (no offline voice models)
         run: gradle -p jarvis-android --no-daemon assembleDebug
+      - name: Verify APK size
+        run: |
+          APK="jarvis-android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: jarvis-android-debug-offline
+          name: jarvis-android-online-lite
           path: jarvis-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
