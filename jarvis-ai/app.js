@@ -9,14 +9,32 @@ function setStatus(label,online=false){const el=$("status");el.innerHTML='<span 
 function setVoiceState(state,label){orb.classList.remove("connecting","listening","speaking");if(state)orb.classList.add(state);$("voiceLabel").textContent=label;$("voiceDot").classList.toggle("active",!!state);const captions={connecting:"A estabelecer ligação segura…",listening:"Estou a ouvir-te. Podes falar naturalmente.",speaking:"Estou a responder. Podes interromper-me.",idle:"Olá, Liedson. Toca no núcleo para falar comigo."};$("orbCaption").textContent=captions[state]||captions.idle}
 function addBubble(role,content,persist=true){const value=String(content||"").trim();if(!value)return;const item=document.createElement("article");item.className="message "+role;const avatar=document.createElement("span");avatar.className="message-avatar";avatar.textContent=role==="assistant"?"J":"L";const body=document.createElement("div");body.className="message-content";const author=document.createElement("span");author.className="message-author";author.textContent=role==="assistant"?"JARVIS":"TU";const p=document.createElement("p");p.textContent=value;body.append(author,p);item.append(avatar,body);messagesEl.append(item);messagesEl.scrollTop=messagesEl.scrollHeight;if(persist){history.push({role,content:value});history=history.slice(-60);saveHistory()}}
 function renderHistory(){messagesEl.innerHTML="";if(!history.length){addBubble("assistant","Olá, Liedson. Estou aqui. Podemos conversar sobre qualquer assunto.",false);return}history.forEach(x=>addBubble(x.role==="assistant"?"assistant":"user",x.content,false))}
-function speakText(text){
+async function speakText(text){
  const value=String(text||"").trim();if(!value)return;
- if(!window.JarvisAndroid||!window.JarvisAndroid.isAvailable()){
-  addBubble("assistant","A voz própria do JARVIS só funciona na aplicação Android Companion. Não vou usar a voz Google do navegador.");
-  return;
+ if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&voiceSession){
+  try{window.JarvisAndroid.stopListening()}catch{}
  }
- setVoiceState("speaking","JARVIS A FALAR");
- window.JarvisAndroid.speak(value);
+ setVoiceState("speaking","JARVIS A FALAR · ELEVENLABS");
+ try{
+  const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:value})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"ElevenLabs indisponível.");
+  const audio=new Audio("data:audio/mpeg;base64,"+data.audio);
+  audio.volume=1;
+  const finished=new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(new Error("Não foi possível reproduzir o áudio ElevenLabs."))});
+  await audio.play();
+  await finished;
+  return;
+ }catch(error){
+  console.warn("JARVIS ElevenLabs voice:",error);
+  if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){
+   setVoiceState("speaking","VOZ DE RESERVA · SHERPA ONNX");
+   window.JarvisAndroid.speak(value);
+  }else{
+   setVoiceState("","ELEVENLABS INDISPONÍVEL");
+   addBubble("assistant","A voz ElevenLabs não está disponível: "+(error.message||"erro de ligação")+".");
+  }
+ }
 }
 function resumeNativeListening(){
  if(!voiceSession||busy||!window.JarvisAndroid||!window.JarvisAndroid.isAvailable())return;
@@ -147,8 +165,8 @@ async function sendText(message){
  if(/\b(desligar|desliga|desligue|abre|abrir|inicia|iniciar)\b/.test(normalized)&&/\b(celular|telefone|telemovel|whatsapp|youtube|gmail|chrome|mapas|mapa|canal|studio)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);return}
  const prior=history.slice(-12);addBubble("user",prompt);promptEl.value="";promptEl.style.height="auto";busy=true;
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
- try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession)speakText(data.reply||"Não recebi uma resposta.")}
- catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".");if(voiceSession)speakText("Não consegui concluir o pedido. Verifica a ligação à internet.")}
+ try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession)await speakText(data.reply||"Não recebi uma resposta.")}
+ catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".");if(voiceSession)await speakText("Não consegui concluir o pedido. Verifica a ligação à internet.")}
  finally{busy=false;if(pendingVoiceRestart){pendingVoiceRestart=false;resumeNativeListening()}}
 }
 form.addEventListener("submit",e=>{e.preventDefault();sendText(promptEl.value)});promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,100)+"px"});
