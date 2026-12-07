@@ -31,8 +31,8 @@ import kotlin.math.sqrt
 
 /**
  * Local Sherpa-ONNX voice pipeline.
- * Models are downloaded once while online and kept in app-private storage.
- * Recognition and synthesis thereafter run entirely on-device.
+ * Whisper, Piper and eSpeak assets are bundled in the APK and copied to app storage
+ * on first launch. No model download or Google speech service is required.
  */
 class SherpaOfflineVoice(
     context: Context,
@@ -75,7 +75,7 @@ class SherpaOfflineVoice(
                 beginCapture()
             } catch (e: Exception) {
                 running.set(false)
-                notifyError("Não consegui preparar a voz offline: ${e.message ?: "erro desconhecido"}. Liga à internet uma vez para descarregar os modelos.")
+                notifyError("Não consegui preparar a voz offline: ${e.message ?: "erro desconhecido"}. Verifica se instalaste a versão completa do JARVIS.")
             }
         }
     }
@@ -148,124 +148,57 @@ class SherpaOfflineVoice(
         modelRoot.mkdirs()
         asrDir.mkdirs()
         ttsDir.mkdirs()
-        val files = mutableListOf(
-            Triple("Whisper encoder", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx", File(asrDir, "tiny-encoder.int8.onnx")),
-            Triple("Whisper decoder", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-decoder.int8.onnx", File(asrDir, "tiny-decoder.int8.onnx")),
-            Triple("Tokens de reconhecimento", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt", File(asrDir, "tiny-tokens.txt"))
+        val required = mutableListOf(
+            Triple("models/whisper-tiny-pt/tiny-encoder.int8.onnx", File(asrDir, "tiny-encoder.int8.onnx"), 10L * 1024 * 1024),
+            Triple("models/whisper-tiny-pt/tiny-decoder.int8.onnx", File(asrDir, "tiny-decoder.int8.onnx"), 50L * 1024 * 1024),
+            Triple("models/whisper-tiny-pt/tiny-tokens.txt", File(asrDir, "tiny-tokens.txt"), 100L * 1024)
         )
         if (includeTts) {
-            files.add(Triple("Voz portuguesa", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/pt_PT-tugao-medium.onnx", File(ttsDir, "pt_PT-tugao-medium.onnx")))
-            files.add(Triple("Tokens de síntese", "https://huggingface.co/csukuangfj/vits-piper-pt_PT-tugao-medium/resolve/main/tokens.txt", File(ttsDir, "tokens.txt")))
+            required.add(Triple("models/piper-pt-pt/pt_PT-tugao-medium.onnx", File(ttsDir, "pt_PT-tugao-medium.onnx"), 30L * 1024 * 1024))
+            required.add(Triple("models/piper-pt-pt/tokens.txt", File(ttsDir, "tokens.txt"), 100L * 1024))
         }
-        files.forEachIndexed { index, item ->
-            val minimumBytes = when (item.first) {
-                "Whisper encoder" -> 10L * 1024 * 1024
-                "Whisper decoder" -> 50L * 1024 * 1024
-                "Voz portuguesa" -> 30L * 1024 * 1024
-                "Tokens de reconhecimento", "Tokens de síntese" -> 100L * 1024
-                else -> 1000L
+        required.forEachIndexed { index, item ->
+            if (!item.second.exists() || item.second.length() < item.third) {
+                notifyStatus("A instalar voz offline incluída no APK (${index + 1}/${required.size})…")
+                copyBundledAsset(item.first, item.second)
             }
-            if (!item.third.exists() || item.third.length() < minimumBytes) {
-                notifyStatus("A descarregar ${item.first} (${index + 1}/${files.size})…")
-                download(item.second, item.third)
+            if (!item.second.exists() || item.second.length() < item.third) {
+                throw IllegalStateException("O ficheiro de voz incluído no APK está incompleto: ${item.second.name}")
             }
         }
         if (includeTts) ensureEspeakData()
-        if (File(asrDir, "tiny-encoder.int8.onnx").length() < 1_000_000L ||
-            File(asrDir, "tiny-decoder.int8.onnx").length() < 10_000_000L ||
-            (includeTts && File(ttsDir, "pt_PT-tugao-medium.onnx").length() < 10_000_000L)
-        ) throw IllegalStateException("Um dos modelos descarregados está incompleto")
+    }
+
+    private fun copyBundledAsset(assetPath: String, destination: File) {
+        destination.parentFile?.mkdirs()
+        appContext.assets.open(assetPath).use { input ->
+            FileOutputStream(destination).use { output ->
+                input.copyTo(output, 128 * 1024)
+                output.fd.sync()
+            }
+        }
+    }
+
+    private fun copyBundledAssetTree(assetPath: String, destination: File) {
+        val children = appContext.assets.list(assetPath) ?: emptyArray()
+        if (children.isEmpty()) {
+            copyBundledAsset(assetPath, destination)
+            return
+        }
+        destination.mkdirs()
+        children.forEach { child ->
+            copyBundledAssetTree("$assetPath/$child", File(destination, child))
+        }
     }
 
     private fun ensureEspeakData() {
         val dataDir = File(ttsDir, "espeak-ng-data")
         if (File(dataDir, "lang").exists() && File(dataDir, "voices").exists()) return
-        val archive = File(ttsDir, "espeak-ng-data.tar.bz2")
-        notifyStatus("A preparar os dados de pronúncia do português…")
-        download("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2", archive)
-        val root = ttsDir.canonicalFile
-        FileInputStream(archive).use { fileInput ->
-            BZip2CompressorInputStream(fileInput).use { bzip ->
-                TarArchiveInputStream(bzip).use { tar ->
-                    while (true) {
-                        val entry = tar.nextTarEntry ?: break
-                        val output = File(ttsDir, entry.name).canonicalFile
-                        if (!output.path.startsWith(root.path + File.separator) && output != root) {
-                            throw IllegalStateException("Caminho inválido no pacote de voz")
-                        }
-                        if (entry.isDirectory) output.mkdirs()
-                        else {
-                            output.parentFile?.mkdirs()
-                            FileOutputStream(output).use { out -> tar.copyTo(out) }
-                        }
-                    }
-                }
-            }
-        }
-        archive.delete()
+        notifyStatus("A instalar dados de pronúncia portuguesa…")
+        copyBundledAssetTree("models/piper-pt-pt/espeak-ng-data", dataDir)
         if (!File(dataDir, "lang").exists() || !File(dataDir, "voices").exists()) {
-            throw IllegalStateException("Os dados de pronúncia ficaram incompletos")
+            throw IllegalStateException("Os dados de pronúncia não estão completos no APK")
         }
-    }
-
-    private fun download(url: String, destination: File) {
-        destination.parentFile?.mkdirs()
-        var lastError: Exception? = null
-        for (attempt in 1..4) {
-            val temp = File(destination.parentFile, destination.name + ".part")
-            temp.delete()
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 30000
-                readTimeout = 120000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "JARVIS-Android/1.1")
-                setRequestProperty("Accept-Encoding", "identity")
-            }
-            try {
-                connection.connect()
-                if (connection.responseCode !in 200..299) {
-                    throw IllegalStateException("Servidor de modelos respondeu HTTP ${connection.responseCode}")
-                }
-                val expectedLength = connection.contentLengthLong
-                var received = 0L
-                connection.inputStream.use { input ->
-                    FileOutputStream(temp).use { output ->
-                        val buffer = ByteArray(128 * 1024)
-                        while (true) {
-                            if (isClosed) throw InterruptedException("Download interrompido")
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            received += count
-                        }
-                        output.fd.sync()
-                    }
-                }
-                if (received == 0L || (expectedLength > 0L && received != expectedLength)) {
-                    throw IllegalStateException("Download incompleto: recebidos ${received} de ${expectedLength} bytes")
-                }
-                if (!temp.renameTo(destination)) {
-                    destination.delete()
-                    if (!temp.renameTo(destination)) throw IllegalStateException("Não foi possível guardar ${destination.name}")
-                }
-                return
-            } catch (e: Exception) {
-                lastError = e
-                temp.delete()
-                if (isClosed || e is InterruptedException) throw e
-                if (attempt < 4) {
-                    notifyStatus("Ligação interrompida. A tentar novamente (${attempt + 1}/4)…")
-                    try { Thread.sleep(1000L * attempt) } catch (interrupted: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        throw interrupted
-                    }
-                }
-            } finally {
-                connection.disconnect()
-                temp.delete()
-            }
-        }
-        throw IllegalStateException("Não foi possível descarregar o modelo após 4 tentativas: ${lastError?.message ?: "erro de ligação"}", lastError)
     }
 
     @Synchronized
