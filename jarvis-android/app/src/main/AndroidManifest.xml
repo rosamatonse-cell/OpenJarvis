@@ -16,10 +16,6 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true">
-        <service
-            android:name=".JarvisWakeService"
-            android:exported="false"
-            android:foregroundServiceType="microphone"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
