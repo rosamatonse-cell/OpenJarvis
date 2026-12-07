@@ -43,9 +43,11 @@ class MainActivity : Activity() {
                 val engine = textToSpeech
                 val pt = Locale("pt", "PT")
                 val br = Locale("pt", "BR")
+                val ptStatus = engine?.isLanguageAvailable(pt) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                val brStatus = engine?.isLanguageAvailable(br) ?: TextToSpeech.LANG_NOT_SUPPORTED
                 val selected = when {
-                    engine?.isLanguageAvailable(pt) ?: TextToSpeech.LANG_NOT_SUPPORTED >= TextToSpeech.LANG_AVAILABLE -> pt
-                    engine?.isLanguageAvailable(br) ?: TextToSpeech.LANG_NOT_SUPPORTED >= TextToSpeech.LANG_AVAILABLE -> br
+                    ptStatus >= TextToSpeech.LANG_AVAILABLE -> pt
+                    brStatus >= TextToSpeech.LANG_AVAILABLE -> br
                     else -> Locale.getDefault()
                 }
                 engine?.language = selected
