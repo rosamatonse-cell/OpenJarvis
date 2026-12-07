@@ -31,23 +31,37 @@ async function speakText(text){
   addBubble("assistant","Não consegui reproduzir a voz online: "+(error.message||"erro de ligação")+". Verifica a Internet ou a quota da API.");
  }
 }
-function resumeNativeListening(){
- if(!voiceSession||busy||!window.JarvisAndroid||!window.JarvisAndroid.isAvailable())return;
- setTimeout(()=>{if(voiceSession&&!busy)window.JarvisAndroid.startListening()},350);
+let jarvisMediaStream=null,jarvisRecorder=null,jarvisAudioChunks=[];
+async function startJarvisRecording(){
+ if(!voiceSession)return;
+ try{
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error("Este Android não disponibiliza gravação de áudio.");
+  jarvisMediaStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const mimeType=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t))||"";
+  jarvisRecorder=new MediaRecorder(jarvisMediaStream,mimeType?{mimeType}:undefined);
+  jarvisAudioChunks=[];
+  jarvisRecorder.ondataavailable=e=>{if(e.data&&e.data.size)jarvisAudioChunks.push(e.data)};
+  jarvisRecorder.onstop=async()=>{
+   const blob=new Blob(jarvisAudioChunks,{type:jarvisRecorder?.mimeType||"audio/webm"});
+   jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null;jarvisRecorder=null;
+   if(!blob.size){setVoiceState("","NÃO FOI CAPTADO ÁUDIO");return}
+   setVoiceState("connecting","A TRANSCRVER ÁUDIO ONLINE…");
+   try{
+    const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Falha ao preparar o áudio."));reader.readAsDataURL(blob)});
+    const response=await fetch("/api/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({audio:dataUrl})});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"A transcrição online falhou.");
+    const recognized=String(data.text||"").trim();if(!recognized)throw new Error("Não consegui reconhecer palavras. Tenta novamente.");
+    setVoiceState("connecting","JARVIS A PENSAR…");await sendText(recognized);
+   }catch(error){voiceSession=false;setVoiceState("","TRANSCRIÇÃO INDISPONÍVEL");addBubble("assistant","Não consegui transcrever o áudio: "+error.message)}
+  };
+  jarvisRecorder.start();setVoiceState("listening","A OUVIR-TE · TOCA NA ESFERA PARA TERMINAR");setStatus("MICROFONE ATIVO",true);
+ }catch(error){voiceSession=false;setVoiceState("","MICROFONE INDISPONÍVEL");addBubble("assistant","Não consegui abrir o microfone: "+error.message+". Confirma a permissão do JARVIS.")}
 }
+function stopJarvisRecording(){if(jarvisRecorder&&jarvisRecorder.state!=="inactive")jarvisRecorder.stop();else{jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null}}
 function startVoice(){
- if(voiceSession){
-  voiceSession=false;
-  if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.stopListening();
-  setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true);return;
- }
- voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A INICIAR VOZ…");setStatus("A INICIAR VOZ");
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){
-  window.JarvisAndroid.startListening();
- }else{
-  voiceSession=false;setVoiceState("","ABRE A APLICAÇÃO ANDROID");setStatus("VOZ NATIVA NECESSÁRIA");
-  addBubble("assistant","Estás a usar a versão web. Para ouvir e falar sem a voz Google, abre o APK JARVIS Companion.");
- }
+ if(voiceSession){voiceSession=false;stopJarvisRecording();if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.stopListening();setVoiceState("","TOCA PARA CONVERSAR");setStatus("SISTEMA PRONTO",true);return}
+ voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A INICIAR MICROFONE…");setStatus("A INICIAR VOZ");
+ if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.startListening();else startJarvisRecording();
 }
 window.onJarvisWakeCommand=function(spoken){
  const raw=String(spoken||"").trim();
@@ -83,7 +97,7 @@ window.onJarvisNativeSpeechEnded=function(){
  setVoiceState("","A PREPARAR…");resumeNativeListening();
 };
 window.onJarvisNativeSpeechReady=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ LOCAL ATIVA",true)}};
-window.onJarvisNativeSpeechUnavailable=function(){voiceSession=false;setVoiceState("","VOZ INDISPONÍVEL");addBubble("assistant","O Android não encontrou um serviço de reconhecimento de voz. Podes instalar um serviço compatível nas definições de voz do telefone.")};
+window.onJarvisNativeSpeechUnavailable=function(){voiceSession=false;setVoiceState("","VOZ INDISPONÍVEL");addBubble("assistant","A transcrição online não está disponível. Verifica a Internet e tenta novamente.")};
 
 let lastVoiceCommand="",lastVoiceCommandAt=0;
 const appTargets={
