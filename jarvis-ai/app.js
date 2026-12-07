@@ -51,7 +51,7 @@ async function startJarvisRecording(){
     const response=await fetch("/api/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({audio:dataUrl})});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"A transcrição online falhou.");
     const recognized=String(data.text||"").trim();if(!recognized)throw new Error("Não consegui reconhecer palavras. Tenta novamente.");
-    setVoiceState("connecting","JARVIS A PENSAR…");await sendText(recognized);
+    voiceSession=true;setVoiceState("connecting","JARVIS A PENSAR…");await sendText(recognized);
    }catch(error){voiceSession=false;setVoiceState("","TRANSCRIÇÃO INDISPONÍVEL");addBubble("assistant","Não consegui transcrever o áudio: "+error.message)}
   };
   jarvisRecorder.start();setVoiceState("listening","A OUVIR-TE · TOCA NA ESFERA PARA TERMINAR");setStatus("MICROFONE ATIVO",true);
