@@ -94,6 +94,10 @@ window.onJarvisNativeVoiceError=function(message){
  addBubble("assistant",String(message||"Não foi possível iniciar o reconhecimento de voz online."));
 };
 window.onJarvisNativeSpeechStarted=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ ONLINE ATIVA",true)}};
+function resumeNativeListening(){
+ if(!voiceSession||busy||voiceStarting||jarvisRecorder?.state==="recording")return;
+ startJarvisRecording();
+}
 window.onJarvisNativeSpeechEnded=function(){
  if(!voiceSession){setVoiceState("","TOCA PARA CONVERSAR");return}
  if(busy){pendingVoiceRestart=true;return}
