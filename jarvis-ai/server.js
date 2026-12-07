@@ -198,6 +198,35 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === "POST" && url.pathname === "/api/transcribe") {
+    if (!process.env.GROQ_API_KEY) return send(res, 503, { error: "A transcrição online precisa de GROQ_API_KEY no servidor." });
+    try {
+      const body = await readBody(req, 8 * 1024 * 1024);
+      const audioData = String(body.audio || "");
+      const match = audioData.match(/^data:(audio\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) return send(res, 400, { error: "Formato de áudio inválido." });
+      const buffer = Buffer.from(match[2], "base64");
+      if (!buffer.length || buffer.length > 5 * 1024 * 1024) return send(res, 413, { error: "O áudio está vazio ou excede 5 MB." });
+      const ext = match[1].includes("mp4") ? "mp4" : match[1].includes("ogg") ? "ogg" : "webm";
+      const form = new FormData();
+      form.append("file", new Blob([buffer], { type: match[1] }), "jarvis-audio." + ext);
+      form.append("model", process.env.GROQ_STT_MODEL || "whisper-large-v3-turbo");
+      form.append("language", "pt");
+      form.append("response_format", "json");
+      const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + process.env.GROQ_API_KEY },
+        body: form
+      });
+      const data = await response.json();
+      if (!response.ok) return send(res, response.status, { error: data.error?.message || "O serviço Groq não conseguiu transcrever o áudio." });
+      return send(res, 200, { text: data.text || "", provider: "groq-whisper" });
+    } catch (error) {
+      console.warn("JARVIS audio transcription:", error.message);
+      return send(res, 502, { error: "Falha ao contactar a transcrição online. Verifica a Internet." });
+    }
+  }
+
   if (req.method === "POST" && url.pathname === "/api/tts") {
     if (!process.env.ELEVENLABS_API_KEY) {
       return send(res, 503, { error: "ElevenLabs ainda não está configurado no servidor." });
