@@ -27,13 +27,8 @@ async function speakText(text){
   return;
  }catch(error){
   console.warn("JARVIS ElevenLabs voice:",error);
-  if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){
-   setVoiceState("speaking","VOZ DE RESERVA · SHERPA ONNX");
-   window.JarvisAndroid.speak(value);
-  }else{
-   setVoiceState("","ELEVENLABS INDISPONÍVEL");
-   addBubble("assistant","A voz ElevenLabs não está disponível: "+(error.message||"erro de ligação")+".");
-  }
+  setVoiceState("","ELEVENLABS INDISPONÍVEL");
+  addBubble("assistant","Não consegui reproduzir a voz online: "+(error.message||"erro de ligação")+". Verifica a Internet ou a quota da API.");
  }
 }
 function resumeNativeListening(){
@@ -70,18 +65,18 @@ window.onJarvisNativeSpeechResult=function(spoken){
 };
 window.onJarvisNativeSpeechError=function(code){
  if(!voiceSession)return;
- console.warn("JARVIS Sherpa speech error",code);
- voiceSession=false;setVoiceState("","VOZ OFFLINE COM ERRO");setStatus("VOZ OFFLINE");
- addBubble("assistant","O motor de voz offline encontrou um erro. Verifica o microfone e tenta novamente.");
+ console.warn("JARVIS online speech error",code);
+ voiceSession=false;setVoiceState("","FALHA NO RECONHECIMENTO");setStatus("VOZ ONLINE");
+ addBubble("assistant","Não consegui reconhecer a fala. Confirma a permissão do microfone e a ligação à Internet, depois tenta novamente.");
 };
 window.onJarvisNativeVoiceProgress=function(message){
- if(voiceSession){setVoiceState("connecting",String(message||"A PREPARAR VOZ").toUpperCase());setStatus("SHERPA ONNX",true)}
+ if(voiceSession){setVoiceState("connecting",String(message||"A PREPARAR VOZ").toUpperCase());setStatus("VOZ ONLINE",true)}
 };
 window.onJarvisNativeVoiceError=function(message){
  voiceSession=false;setVoiceState("","VOZ OFFLINE INDISPONÍVEL");setStatus("VOZ OFFLINE");
- addBubble("assistant",String(message||"Não foi possível iniciar a voz offline."));
+ addBubble("assistant",String(message||"Não foi possível iniciar o reconhecimento de voz online."));
 };
-window.onJarvisNativeSpeechStarted=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ LOCAL ATIVA",true)}};
+window.onJarvisNativeSpeechStarted=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ ONLINE ATIVA",true)}};
 window.onJarvisNativeSpeechEnded=function(){
  if(!voiceSession){setVoiceState("","TOCA PARA CONVERSAR");return}
  if(busy){pendingVoiceRestart=true;return}
@@ -176,12 +171,7 @@ function escapeAttr(value){return String(value||"").replace(/[&"<>']/g,c=>({"&":
 function openTool(name,markup){$("toolTitle").textContent=name.toUpperCase();content.innerHTML=markup;panel.hidden=false;panel.scrollIntoView({behavior:"smooth",block:"nearest"})}
 $("closeTools").addEventListener("click",()=>panel.hidden=true);
 document.querySelectorAll("[data-action]").forEach(btn=>btn.addEventListener("click",()=>{const action=btn.dataset.action;
-if(action==="wake"){
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){
-  openTool("Ativação por voz",'<p class="tool-note">A pedir ao Android para manter o JARVIS pronto para ouvir a palavra “Jarvis”. O sistema mostra uma notificação permanente enquanto o microfone estiver ativo. Podes desligar pela notificação.</p>');
-  window.JarvisAndroid.enableWakeWord();
- }else{openTool("Ativação por voz",'<p class="tool-note">O modo de ativação fora da aplicação só funciona na aplicação Android JARVIS Companion.</p>')}
-}
+if(action==="wake")openTool("Ativação por voz",'<p class="tool-note">Nesta versão leve e online, o microfone funciona quando abres a conversa e tocas na esfera. A ativação contínua pela palavra “Jarvis” fora da aplicação fica temporariamente desativada para manter o APK pequeno.');
 if(action==="profile")openTool("Meu perfil pessoal",'<form id="profileForm" class="tool-form profile-form"><label>Nome completo<input id="profileName" maxlength="80" value="'+escapeAttr(profileData.name)+'" placeholder="O teu nome"></label><label>Data de nascimento<input id="profileBirth" type="date" value="'+escapeAttr(profileData.birthDate)+'"></label><label>Idade<input id="profileAge" type="number" min="1" max="120" value="'+escapeAttr(profileData.age)+'" placeholder="Idade"></label><label>Bairro (guardado apenas neste dispositivo)<input id="profileNeighborhood" maxlength="100" value="'+escapeAttr(profileData.neighborhood)+'" placeholder="Bairro"></label><label>Cidade<input id="profileCity" maxlength="80" value="'+escapeAttr(profileData.city)+'" placeholder="Cidade"></label><label>País<input id="profileCountry" maxlength="80" value="'+escapeAttr(profileData.country)+'" placeholder="País"></label><button class="tool-submit" type="submit">Guardar perfil neste telemóvel</button></form><p class="tool-note">A data de nascimento e o bairro ficam guardados localmente. O JARVIS só partilha com o serviço de IA o nome, idade, cidade e país para personalizar respostas.</p>');
 if(action==="search")openTool("Pesquisa na Internet",'<form id="searchForm" class="tool-form"><input id="searchQuery" placeholder="O que queres pesquisar?" required><button class="tool-submit">Pesquisar</button></form><div id="searchResults" class="tool-results"></div>');
 if(action==="reminder")openTool("Criar lembrete",'<form id="reminderForm" class="tool-form"><input id="reminderText" placeholder="O que devo lembrar?" required><input id="reminderTime" type="datetime-local" required><button class="tool-submit">Guardar lembrete</button></form><div id="reminderList" class="tool-results"></div>');
