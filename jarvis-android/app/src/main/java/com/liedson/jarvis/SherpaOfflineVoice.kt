@@ -155,7 +155,7 @@ class SherpaOfflineVoice(
         )
         if (includeTts) {
             required.add(Triple("models/piper-pt-pt/pt_PT-tugao-medium.onnx", File(ttsDir, "pt_PT-tugao-medium.onnx"), 30L * 1024 * 1024))
-            required.add(Triple("models/piper-pt-pt/tokens.txt", File(ttsDir, "tokens.txt"), 100L * 1024))
+            required.add(Triple("models/piper-pt-pt/tokens.txt", File(ttsDir, "tokens.txt"), 1024L))
         }
         required.forEachIndexed { index, item ->
             if (!item.second.exists() || item.second.length() < item.third) {
@@ -277,14 +277,17 @@ class SherpaOfflineVoice(
             try {
                 while (running.get() && !isClosed) {
                     val count = audio.read(frame, 0, frame.size)
-                    if (count <= 0) continue
+                    if (count < 0) {
+                        throw IllegalStateException("Falha ao ler o microfone (AudioRecord: $count)")
+                    }
+                    if (count == 0) continue
                     var energy = 0.0
                     for (i in 0 until count) {
                         val value = frame[i].toDouble()
                         energy += value * value
                     }
                     val rms = sqrt(energy / count).toInt()
-                    if (rms > 300) {
+                    if (rms > 180) {
                         speechStarted = true
                         silenceFrames = 0
                     } else if (speechStarted) {
@@ -311,6 +314,11 @@ class SherpaOfflineVoice(
                         silenceFrames = 0
                         notifyListening()
                     }
+                }
+            } catch (e: Exception) {
+                if (running.get() && !isClosed) {
+                    running.set(false)
+                    notifyError("O microfone iniciou, mas não conseguiu captar áudio: ${e.message ?: "erro de leitura"}. Verifica a permissão do microfone e tenta novamente.")
                 }
             } finally {
                 runCatching { audio.stop() }
