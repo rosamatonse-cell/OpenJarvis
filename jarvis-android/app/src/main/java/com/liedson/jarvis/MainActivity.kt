@@ -3,6 +3,7 @@ package com.liedson.jarvis
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.media.AudioAttributes
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -47,6 +48,14 @@ class MainActivity : Activity() {
                     ttsReady = false
                     notifyTtsError("O Android não conseguiu iniciar o mecanismo de voz. Verifica a opção Texto para voz nas definições.")
                     return@runOnUiThread
+                }
+                runCatching {
+                    engine.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
                 }
                 val pt = Locale("pt", "PT")
                 val br = Locale("pt", "BR")
@@ -140,6 +149,27 @@ class MainActivity : Activity() {
             }.onFailure {
                 Toast.makeText(this, "Não foi possível abrir a câmara.", Toast.LENGTH_SHORT).show()
             }
+            "set_alarm" -> {
+                val hour = uri.getQueryParameter("hour")?.toIntOrNull()
+                val minute = uri.getQueryParameter("minute")?.toIntOrNull() ?: 0
+                if (hour == null || hour !in 0..23 || minute !in 0..59) {
+                    Toast.makeText(this, "Hora do alarme inválida.", Toast.LENGTH_SHORT).show()
+                } else {
+                    val alarm = Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                        putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                        putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                        putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, uri.getQueryParameter("message") ?: "Alarme JARVIS")
+                        putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)
+                    }
+                    if (alarm.resolveActivity(packageManager) != null) {
+                        runCatching { startActivity(alarm) }.onFailure {
+                            Toast.makeText(this, "Não foi possível abrir a aplicação de relógio.", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        Toast.makeText(this, "Não encontrei uma aplicação de relógio compatível.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             "power_off" -> Toast.makeText(this, "Por segurança, o Android exige que desligues o telefone pelo menu físico de energia.", Toast.LENGTH_LONG).show()
             else -> Toast.makeText(this, "Comando JARVIS não reconhecido.", Toast.LENGTH_SHORT).show()
         }
@@ -220,6 +250,8 @@ class MainActivity : Activity() {
             notifyTtsError("A voz não está pronta ou não há dados de voz instalados. Abre Definições > Texto para voz e instala Português.")
             return
         }
+        engine.setSpeechRate(0.96f)
+        engine.setPitch(0.98f)
         val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "jarvis_reply_" + System.currentTimeMillis())
         if (result == TextToSpeech.ERROR) notifyTtsError("O Android recusou iniciar a reprodução de voz.")
     }
