@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),messagesEl=$("messages"),form=$("chatForm"),promptEl=$("prompt"),orb=$("jarvisOrb");
-let history=[],voiceSession=false,busy=false,audioContext=null,pendingVoiceRestart=false,voiceStarting=false;
+let history=[],voiceSession=false,busy=false,audioContext=null,pendingVoiceRestart=false,voiceStarting=false,voiceStopRequested=false;
 let profileData={name:"",birthDate:"",age:"",neighborhood:"",city:"",country:""};
 try{profileData={...profileData,...JSON.parse(localStorage.getItem("jarvis-profile-v1")||"{}")}}catch{}
 function profileForAI(){return {name:String(profileData.name||"").slice(0,80),age:String(profileData.age||"").slice(0,3),city:String(profileData.city||"").slice(0,80),country:String(profileData.country||"").slice(0,80)}}
@@ -14,7 +14,7 @@ function speakWithAndroidVoice(value){
   if(!window.JarvisAndroid||typeof window.JarvisAndroid.speak!=="function"){reject(new Error("Ponte de voz Android indisponível."));return}
   let settled=false;
   const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timeout);window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;error?reject(error):resolve()};
-  const timeout=setTimeout(()=>finish(new Error("O motor de voz Android não confirmou a reprodução em 12 segundos.")),12000);
+  const timeout=setTimeout(()=>finish(new Error("O motor de voz Android não confirmou a reprodução.")),90000);
   window.onJarvisNativeTtsDone=()=>finish();
   window.onJarvisNativeTtsError=message=>finish(new Error(String(message||"A voz Android falhou.")));
   try{window.JarvisAndroid.speak(value)}catch(error){finish(error)}
@@ -102,11 +102,12 @@ async function startJarvisRecording(){
 function stopJarvisRecording(){if(jarvisRecorder&&jarvisRecorder.state!=="inactive")jarvisRecorder.stop();else{jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null}}
 function startVoice(){
  if(voiceSession){
-  voiceSession=false;
+  voiceStopRequested=true;
+  setVoiceState("connecting","A TERMINAR A GRAVAÇÃO E A PROCESSAR…");setStatus("A PROCESSAR ÁUDIO");
   try{if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.stopListening();else stopJarvisRecording()}catch{stopJarvisRecording()}
-  setVoiceState("connecting","A TERMINAR A CONVERSA…");setStatus("A PROCESSAR ÁUDIO");return;
+  return;
  }
- voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A PEDIR ACESSO AO MICROFONE…");setStatus("A INICIAR VOZ");
+ voiceStopRequested=false;voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A PEDIR ACESSO AO MICROFONE…");setStatus("A INICIAR VOZ");
  if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&typeof window.JarvisAndroid.startListening==="function"){
   try{window.JarvisAndroid.startListening()}catch(error){voiceSession=false;setVoiceState("","MICROFONE INDISPONÍVEL");addBubble("assistant","Não consegui iniciar o reconhecimento de voz Android: "+error.message)}
  }else startJarvisRecording();
@@ -130,6 +131,7 @@ window.onJarvisNativeSpeechError=function(code){
  console.warn("JARVIS Android speech error",code);
  const errorCode=Number(code);
  if(errorCode===6||errorCode===7){
+  if(voiceStopRequested){voiceStopRequested=false;voiceSession=false;setVoiceState("","CONVERSA TERMINADA");setStatus("PRONTO",true);return}
   setVoiceState("listening","NÃO OUVI PALAVRAS · PODES FALAR NOVAMENTE");setStatus("MICROFONE ATIVO",true);
   setTimeout(()=>{if(voiceSession&&!busy)startNativeListening()},650);
   return;
@@ -239,7 +241,12 @@ async function sendText(message){
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
  try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession)await speakText(data.reply||"Não recebi uma resposta.")}
  catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".");if(voiceSession)await speakText("Não consegui concluir o pedido. Verifica a ligação à internet.")}
- finally{busy=false;if(pendingVoiceRestart){pendingVoiceRestart=false;resumeNativeListening()}else if(voiceSession){setTimeout(()=>{if(voiceSession&&!busy&&!voiceStarting&&jarvisRecorder?.state!=="recording")startNativeListening()},450)}}
+ finally{
+  busy=false;
+  if(voiceStopRequested){voiceStopRequested=false;voiceSession=false;setVoiceState("","CONVERSA TERMINADA");setStatus("PRONTO",true)}
+  else if(pendingVoiceRestart){pendingVoiceRestart=false;resumeNativeListening()}
+  else if(voiceSession){setTimeout(()=>{if(voiceSession&&!busy&&!voiceStarting&&jarvisRecorder?.state!=="recording")startNativeListening()},450)}
+ }
 }
 form.addEventListener("submit",e=>{e.preventDefault();sendText(promptEl.value)});promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,100)+"px"});
 $("clearBtn").addEventListener("click",()=>{if(!confirm("Queres apagar o histórico desta conversa neste dispositivo?"))return;history=[];saveHistory();renderHistory()});
@@ -248,7 +255,7 @@ function escapeAttr(value){return String(value||"").replace(/[&"<>']/g,c=>({"&":
 function openTool(name,markup){$("toolTitle").textContent=name.toUpperCase();content.innerHTML=markup;panel.hidden=false;panel.scrollIntoView({behavior:"smooth",block:"nearest"})}
 $("closeTools").addEventListener("click",()=>panel.hidden=true);
 document.querySelectorAll("[data-action]").forEach(btn=>btn.addEventListener("click",()=>{const action=btn.dataset.action;
-if(action==="wake")openTool("Ativação por voz",'<p class="tool-note">Nesta versão leve e online, o microfone funciona quando abres a conversa e tocas na esfera. A ativação contínua pela palavra “Jarvis” fora da aplicação fica temporariamente desativada para manter o APK pequeno.');
+if(action==="wake")openTool("Ativação por voz",'<p class="tool-note">A conversa por voz inicia quando tocas na esfera. A ativação contínua pela palavra “Jarvis” em segundo plano ainda não está disponível nesta versão.');
 if(action==="profile")openTool("Meu perfil pessoal",'<form id="profileForm" class="tool-form profile-form"><label>Nome completo<input id="profileName" maxlength="80" value="'+escapeAttr(profileData.name)+'" placeholder="O teu nome"></label><label>Data de nascimento<input id="profileBirth" type="date" value="'+escapeAttr(profileData.birthDate)+'"></label><label>Idade<input id="profileAge" type="number" min="1" max="120" value="'+escapeAttr(profileData.age)+'" placeholder="Idade"></label><label>Bairro (guardado apenas neste dispositivo)<input id="profileNeighborhood" maxlength="100" value="'+escapeAttr(profileData.neighborhood)+'" placeholder="Bairro"></label><label>Cidade<input id="profileCity" maxlength="80" value="'+escapeAttr(profileData.city)+'" placeholder="Cidade"></label><label>País<input id="profileCountry" maxlength="80" value="'+escapeAttr(profileData.country)+'" placeholder="País"></label><button class="tool-submit" type="submit">Guardar perfil neste telemóvel</button></form><p class="tool-note">A data de nascimento e o bairro ficam guardados localmente. O JARVIS só partilha com o serviço de IA o nome, idade, cidade e país para personalizar respostas.</p>');
 if(action==="search")openTool("Pesquisa na Internet",'<form id="searchForm" class="tool-form"><input id="searchQuery" placeholder="O que queres pesquisar?" required><button class="tool-submit">Pesquisar</button></form><div id="searchResults" class="tool-results"></div>');
 if(action==="reminder")openTool("Criar lembrete",'<form id="reminderForm" class="tool-form"><input id="reminderText" placeholder="O que devo lembrar?" required><input id="reminderTime" type="datetime-local" required><button class="tool-submit">Guardar lembrete</button></form><div id="reminderList" class="tool-results"></div>');
@@ -266,6 +273,6 @@ function scheduleReminder(item){const delay=new Date(item.when).getTime()-Date.n
 function showReminders(){const out=$("reminderList");if(!out)return;const list=JSON.parse(localStorage.getItem("jarvis-reminders")||"[]");out.innerHTML="";list.filter(x=>!x.done).sort((a,b)=>a.when.localeCompare(b.when)).forEach(x=>{const p=document.createElement("p");p.textContent=new Date(x.when).toLocaleString()+" — "+x.text;out.append(p)});if(!list.some(x=>!x.done))out.textContent="Ainda não tens lembretes."}
 function renderTasks(){const tasks=JSON.parse(localStorage.getItem("jarvis-tasks")||"[]");openTool("Lista de tarefas",'<form id="taskForm" class="tool-form"><input id="taskText" placeholder="Adicionar uma tarefa…" required><button class="tool-submit">Adicionar</button></form><div id="taskList" class="tool-results"></div>');const draw=()=>{const box=$("taskList");box.innerHTML="";const current=JSON.parse(localStorage.getItem("jarvis-tasks")||"[]");current.forEach(t=>{const row=document.createElement("label");row.className="task-row";const cb=document.createElement("input");cb.type="checkbox";cb.checked=t.done;cb.addEventListener("change",()=>{t.done=cb.checked;localStorage.setItem("jarvis-tasks",JSON.stringify(current));draw()});const span=document.createElement("span");span.textContent=t.text;span.style.textDecoration=t.done?"line-through":"none";row.append(cb,span);box.append(row)})};$("taskForm").addEventListener("submit",e=>{e.preventDefault();const current=JSON.parse(localStorage.getItem("jarvis-tasks")||"[]");current.push({text:$("taskText").value.trim(),done:false});localStorage.setItem("jarvis-tasks",JSON.stringify(current));$("taskText").value="";draw()});draw()}
 function healthCheck(){fetch("/api/health").then(r=>r.json()).then(data=>setStatus(data.groqConfigured?"SISTEMA ONLINE":"CÉREBRO POR CONFIGURAR",!!data.groqConfigured)).catch(()=>setStatus("SERVIDOR INDISPONÍVEL"))}
-renderHistory();setStatus("PRONTO · LIGAÇÃO SOB PEDIDO",true);JSON.parse(localStorage.getItem("jarvis-reminders")||"[]").filter(x=>!x.done).forEach(scheduleReminder);
+renderHistory();setStatus("A VERIFICAR LIGAÇÃO…");healthCheck();JSON.parse(localStorage.getItem("jarvis-reminders")||"[]").filter(x=>!x.done).forEach(scheduleReminder);
 
 if("serviceWorker"in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("/sw.js").catch(error=>console.warn("JARVIS offline shell:",error))}
