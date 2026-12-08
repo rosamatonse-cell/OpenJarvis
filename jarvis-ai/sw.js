@@ -1,4 +1,4 @@
-const CACHE = "jarvis-ai-shell-v3";
+const CACHE = "jarvis-ai-shell-v4";
 const FILES = ["/", "/style.css", "/app.js", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
