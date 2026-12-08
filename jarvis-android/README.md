@@ -7,6 +7,12 @@ Native Android bridge for the existing JARVIS web assistant. It does not replace
 - Allowlisted app launch: WhatsApp, YouTube, Gmail, Maps, Chrome and Android Settings.
 - Power command: `jarvis://command?action=power_off` opens the Android system power menu through an enabled Accessibility Service. The user must confirm the shutdown on the device.
 
+## Android digital assistant mode
+
+Version 1.0.6 adds Android `ACTION_ASSIST` and `ACTION_VOICE_ASSIST` entry points. After installing the APK, the user can check Android Settings > Apps > Default apps > Digital assistant app and select JARVIS if the device exposes it as an eligible assistant. Invoking JARVIS through the system assistant action opens the JARVIS interface and starts a voice-recognition session; microphone permission is requested by Android if it has not already been granted.
+
+This is **not** an always-on wake-word implementation. The app does not continuously record in the background and does not claim to detect “Jarvis” while the screen is off. A separate, user-enabled foreground microphone service and a validated on-device wake-word model are required for that feature.
+
 ## Android permission and shutdown limits
 The user must explicitly enable **JARVIS — Controlo autorizado do telefone** in Android Accessibility settings. Android does not allow an ordinary third-party app to silently power off the device; the companion only opens the system power dialog so the user can confirm.
 
