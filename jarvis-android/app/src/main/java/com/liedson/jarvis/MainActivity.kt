@@ -275,7 +275,10 @@ class MainActivity : Activity() {
 
     private fun finishOnlineSpeech() {
         val recognizer = speechRecognizer
-        if (recognizer == null) return
+        if (recognizer == null) {
+            pendingSpeech = false
+            return
+        }
         runCatching { recognizer.stopListening() }.onFailure {
             stopOnlineSpeech()
             evaluateJs("window.onJarvisNativeSpeechError && window.onJarvisNativeSpeechError(" + JSONObject.quote("Não foi possível terminar a gravação de voz.") + ")")
