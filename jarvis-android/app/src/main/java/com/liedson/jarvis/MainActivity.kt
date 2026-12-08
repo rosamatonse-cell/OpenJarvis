@@ -55,7 +55,7 @@ class MainActivity : Activity() {
                 runCatching {
                     engine.setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build()
                     )
@@ -81,10 +81,10 @@ class MainActivity : Activity() {
                 engine.setPitch(0.98f)
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        evaluateJs("window.onJarvisNativeTtsStarted && window.onJarvisNativeTtsStarted()")
+                        runOnUiThread { evaluateJs("window.onJarvisNativeTtsStarted && window.onJarvisNativeTtsStarted()") }
                     }
                     override fun onDone(utteranceId: String?) {
-                        evaluateJs("window.onJarvisNativeTtsDone && window.onJarvisNativeTtsDone()")
+                        runOnUiThread { evaluateJs("window.onJarvisNativeTtsDone && window.onJarvisNativeTtsDone()") }
                     }
                     override fun onError(utteranceId: String?) {
                         notifyTtsError("O motor de voz Android não conseguiu falar. Confirma os dados de voz instalados.")
