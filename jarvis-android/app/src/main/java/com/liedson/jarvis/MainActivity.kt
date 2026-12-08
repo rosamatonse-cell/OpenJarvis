@@ -33,11 +33,14 @@ class MainActivity : Activity() {
     private var pendingSpeech = false
     private val micRequestCode = 7102
     private var pendingWebPermission: PermissionRequest? = null
+    private var webPageReady = false
+    private var pendingAssistantLaunch = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(5, 11, 22)
         window.navigationBarColor = Color.rgb(5, 11, 22)
+        pendingAssistantLaunch = isAssistantIntent(intent)
         buildWebApp()
         textToSpeech = TextToSpeech(this) { status ->
             runOnUiThread {
@@ -95,6 +98,18 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleJarvisCommand(intent.data)
+        if (isAssistantIntent(intent)) {
+            pendingAssistantLaunch = true
+            if (webPageReady) {
+                pendingAssistantLaunch = false
+                beginOnlineSpeech()
+            }
+        }
+    }
+
+    private fun isAssistantIntent(intent: Intent?): Boolean {
+        val action = intent?.action
+        return action == Intent.ACTION_ASSIST || action == Intent.ACTION_VOICE_ASSIST
     }
 
     private fun handleJarvisCommand(uri: Uri?) {
@@ -153,6 +168,15 @@ class MainActivity : Activity() {
         webView.settings.allowContentAccess = false
         webView.addJavascriptInterface(JarvisVoiceBridge(), "JarvisAndroid")
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                webPageReady = true
+                if (pendingAssistantLaunch) {
+                    pendingAssistantLaunch = false
+                    beginOnlineSpeech()
+                }
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 if (uri.scheme == "tel") {
