@@ -40,7 +40,7 @@ async function speakText(text){
  const value=String(text||"").trim();if(!value)return;
  if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable&&window.JarvisAndroid.isAvailable()&&voiceSession){
   try{
-   try{window.JarvisAndroid.stopListening()}catch{}
+   /* A gravação já foi terminada antes de pedir a resposta. */
    setVoiceState("speaking","JARVIS A FALAR · VOZ DO TELEMÓVEL");
    await speakWithAndroidVoice(value);
    return;
@@ -105,7 +105,7 @@ function startVoice(){
  if(voiceSession){
   voiceStopRequested=true;
   setVoiceState("connecting","A TERMINAR A GRAVAÇÃO E A PROCESSAR…");setStatus("A PROCESSAR ÁUDIO");
-  try{if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.stopListening();else stopJarvisRecording()}catch{stopJarvisRecording()}
+  stopJarvisRecording();
   return;
  }
  voiceStopRequested=false;voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A PEDIR ACESSO AO MICROFONE…");setStatus("A INICIAR VOZ");
