@@ -34,7 +34,9 @@ jobs:
           gradle-version: "8.7"
 
       - name: Check JavaScript syntax
-        run: node --check jarvis-ai/app.js
+        run: |
+          node --check jarvis-ai/app.js
+          node --check jarvis-ai/server.js
 
       - name: Build debug APK
         run: gradle --no-daemon -p jarvis-android :app:assembleDebug
@@ -55,7 +57,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-AI-1.0.4
+          name: JARVIS-AI-1.0.5
           path: jarvis-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
