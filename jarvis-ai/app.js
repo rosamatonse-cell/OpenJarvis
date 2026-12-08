@@ -35,9 +35,16 @@ function speakWithDeviceVoice(value){
 }
 async function speakText(text){
  const value=String(text||"").trim();if(!value)return;
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&voiceSession){try{window.JarvisAndroid.stopListening()}catch{}}
- setVoiceState("speaking","JARVIS A FALAR");
+ if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable&&window.JarvisAndroid.isAvailable()&&voiceSession){
+  try{
+   try{window.JarvisAndroid.stopListening()}catch{}
+   setVoiceState("speaking","JARVIS A FALAR · VOZ DO TELEMÓVEL");
+   await speakWithAndroidVoice(value);
+   return;
+  }catch(nativeError){console.warn("JARVIS Android TTS failed; trying online voice:",nativeError)}
+ }
  try{
+  setVoiceState("speaking","JARVIS A FALAR · VOZ ONLINE");
   const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:value})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"ElevenLabs indisponível.");
@@ -51,15 +58,12 @@ async function speakText(text){
   source.buffer=buffer;gain.gain.value=1.35;source.connect(gain);gain.connect(audioContext.destination);
   await new Promise((resolve,reject)=>{source.onended=resolve;try{source.start(0)}catch(error){reject(error)}});
  }catch(error){
-  console.warn("JARVIS ElevenLabs voice; trying fallback:",error);
-  try{
-   setVoiceState("speaking","JARVIS A FALAR · VOZ ANDROID");
-   if(window.JarvisAndroid&&typeof window.JarvisAndroid.speak==="function")await speakWithAndroidVoice(value);
-   else await speakWithDeviceVoice(value);
-  }catch(fallbackError){
-   console.warn("JARVIS fallback voice:",fallbackError);
+  console.warn("JARVIS online voice failed; trying device voice:",error);
+  try{setVoiceState("speaking","JARVIS A FALAR · VOZ ALTERNATIVA");await speakWithDeviceVoice(value)}
+  catch(fallbackError){
+   console.warn("JARVIS all voice engines failed:",fallbackError);
    setVoiceState("","VOZ INDISPONÍVEL");
-   addBubble("assistant","A voz ElevenLabs não respondeu e a voz alternativa também não está disponível. A resposta continua no ecrã. Verifica o volume e as vozes instaladas no Android.");
+   addBubble("assistant","Não consegui reproduzir a resposta em voz. Verifica o volume multimédia e instala uma voz portuguesa nas definições de conversão de texto em voz do Android.");
   }
  }
 }
