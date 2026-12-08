@@ -176,7 +176,7 @@ class MainActivity : Activity() {
     private inner class JarvisVoiceBridge {
         @JavascriptInterface fun isAvailable(): Boolean = true
         @JavascriptInterface fun startListening() { runOnUiThread { beginOnlineSpeech() } }
-        @JavascriptInterface fun stopListening() { runOnUiThread { stopOnlineSpeech() } }
+        @JavascriptInterface fun stopListening() { runOnUiThread { finishOnlineSpeech() } }
         @JavascriptInterface fun speak(text: String) {
             runOnUiThread {
                 val safeText = text.trim().take(2500)
@@ -260,6 +260,15 @@ class MainActivity : Activity() {
         runCatching { recognizer.startListening(intent) }.onFailure {
             evaluateJs("window.onJarvisNativeSpeechError && window.onJarvisNativeSpeechError(" + JSONObject.quote(it.message ?: "Não foi possível iniciar o microfone") + ")")
             stopOnlineSpeech()
+        }
+    }
+
+    private fun finishOnlineSpeech() {
+        val recognizer = speechRecognizer
+        if (recognizer == null) return
+        runCatching { recognizer.stopListening() }.onFailure {
+            stopOnlineSpeech()
+            evaluateJs("window.onJarvisNativeSpeechError && window.onJarvisNativeSpeechError(" + JSONObject.quote("Não foi possível terminar a gravação de voz.") + ")")
         }
     }
 
