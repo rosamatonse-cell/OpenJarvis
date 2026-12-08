@@ -11,13 +11,15 @@ class JarvisVoiceInteractionSessionService : VoiceInteractionSessionService() {
 }
 
 class JarvisVoiceInteractionSession(context: android.content.Context) : VoiceInteractionSession(context) {
+    private val appContext = context
+
     override fun onShow(args: android.os.Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        val launch = Intent(context, MainActivity::class.java).apply {
+        val launch = Intent(appContext, MainActivity::class.java).apply {
             action = Intent.ACTION_ASSIST
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        runCatching { context.startActivity(launch) }
+        runCatching { appContext.startActivity(launch) }
         finish()
     }
 }
