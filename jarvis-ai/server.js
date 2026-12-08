@@ -44,8 +44,34 @@ const MIME = {
 };
 
 function send(res, status, data, type = "application/json; charset=utf-8") {
-  res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
+  res.writeHead(status, {
+    "Content-Type": type,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "microphone=(self), camera=(self)"
+  });
   res.end(type.startsWith("application/json") ? JSON.stringify(data) : data);
+}
+
+const apiRateBuckets = new Map();
+function allowApiRequest(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const key = forwarded || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  let bucket = apiRateBuckets.get(key);
+  if (!bucket || now - bucket.startedAt >= 60000) {
+    bucket = { startedAt: now, count: 0 };
+    apiRateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  if (apiRateBuckets.size > 2000) {
+    for (const [address, value] of apiRateBuckets) {
+      if (now - value.startedAt >= 120000) apiRateBuckets.delete(address);
+    }
+  }
+  return bucket.count <= 90;
 }
 
 function readBody(req, limit = 5 * 1024 * 1024) {
@@ -98,6 +124,10 @@ async function getCurrentContext(query) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
 
+  if (req.method === "POST" && url.pathname.startsWith("/api/") && !allowApiRequest(req)) {
+    return send(res, 429, { error: "Muitos pedidos em pouco tempo. Aguarda um minuto e tenta novamente." });
+  }
+
   if (req.method === "GET" && url.pathname === "/api/health") {
     return send(res, 200, {
       ok: true,
@@ -117,7 +147,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 503, { error: "O cérebro IA ainda não está ligado. Configure GROQ_API_KEY no servidor." });
     }
     try {
-      const body = await readBody(req);
+      const body = await readBody(req, 8 * 1024 * 1024);
       const prompt = String(body.message || "").trim().slice(0, 12000);
       if (!prompt && !body.image) return send(res, 400, { error: "Escreva uma mensagem ou anexe uma imagem." });
 
