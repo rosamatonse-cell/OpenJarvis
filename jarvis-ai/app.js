@@ -89,11 +89,12 @@ async function startJarvisRecording(){
    setVoiceState("connecting","A TRANSCRVER ÁUDIO ONLINE…");
    try{
     const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Falha ao preparar o áudio."));reader.readAsDataURL(blob)});
-    const response=await fetch("/api/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({audio:dataUrl})});
-    const data=await response.json();if(!response.ok)throw new Error(data.error||"A transcrição online falhou.");
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),40000);
+    let response;try{response=await fetch("/api/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({audio:dataUrl}),signal:controller.signal})}finally{clearTimeout(timeout)}
+    const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||("A transcrição online falhou (HTTP "+response.status+")."));
     const recognized=String(data.text||"").trim();if(!recognized)throw new Error("Não consegui reconhecer palavras. Tenta novamente.");
     voiceSession=true;setVoiceState("connecting","JARVIS A PENSAR…");await sendText(recognized);
-   }catch(error){voiceSession=false;setVoiceState("","TRANSCRIÇÃO INDISPONÍVEL");addBubble("assistant","Não consegui transcrever o áudio: "+error.message)}
+   }catch(error){voiceSession=false;setVoiceState("","TRANSCRIÇÃO INDISPONÍVEL");addBubble("assistant","Não consegui transcrever o áudio: "+(error.name==="AbortError"?"o servidor demorou mais de 40 segundos a responder.":error.message))}
   };
   if(!voiceSession){jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null;jarvisRecorder=null;return}
   jarvisRecorder.start();setVoiceState("listening","A OUVIR-TE · TOCA NA ESFERA PARA TERMINAR");setStatus("MICROFONE ATIVO",true);
