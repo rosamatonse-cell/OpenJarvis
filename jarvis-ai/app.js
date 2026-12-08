@@ -12,9 +12,12 @@ function renderHistory(){messagesEl.innerHTML="";if(!history.length){addBubble("
 function speakWithAndroidVoice(value){
  return new Promise((resolve,reject)=>{
   if(!window.JarvisAndroid||typeof window.JarvisAndroid.speak!=="function"){reject(new Error("Ponte de voz Android indisponível."));return}
-  window.onJarvisNativeTtsDone=()=>{window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;resolve()};
-  window.onJarvisNativeTtsError=message=>{window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;reject(new Error(String(message||"A voz Android falhou.")))};
-  try{window.JarvisAndroid.speak(value)}catch(error){window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;reject(error)}
+  let settled=false;
+  const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timeout);window.onJarvisNativeTtsDone=null;window.onJarvisNativeTtsError=null;error?reject(error):resolve()};
+  const timeout=setTimeout(()=>finish(new Error("O motor de voz Android não confirmou a reprodução em 12 segundos.")),12000);
+  window.onJarvisNativeTtsDone=()=>finish();
+  window.onJarvisNativeTtsError=message=>finish(new Error(String(message||"A voz Android falhou.")));
+  try{window.JarvisAndroid.speak(value)}catch(error){finish(error)}
  });
 }
 function speakWithDeviceVoice(value){
