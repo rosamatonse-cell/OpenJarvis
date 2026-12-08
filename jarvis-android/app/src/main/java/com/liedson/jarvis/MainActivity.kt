@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     private var ttsInitializing = true
     private var pendingTtsText: String? = null
     private var pendingSpeech = false
+    private var pendingAssistStart = false
+    private var pageLoaded = false
     private val micRequestCode = 7102
     private var pendingWebPermission: PermissionRequest? = null
 
@@ -39,6 +41,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(5, 11, 22)
         window.navigationBarColor = Color.rgb(5, 11, 22)
+        pendingAssistStart = intent?.action == Intent.ACTION_ASSIST
         buildWebApp()
         textToSpeech = TextToSpeech(this) { status ->
             runOnUiThread {
@@ -98,14 +101,16 @@ class MainActivity : Activity() {
         }
         webView.loadUrl("https://jarvis-ai-lfc.onrender.com/")
         handleJarvisCommand(intent?.data)
-        if (intent?.action == Intent.ACTION_ASSIST) beginOnlineSpeech()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleJarvisCommand(intent.data)
-        if (intent.action == Intent.ACTION_ASSIST) beginOnlineSpeech()
+        if (intent.action == Intent.ACTION_ASSIST) {
+            pendingAssistStart = true
+            if (pageLoaded) startAssistCapture()
+        }
     }
 
     private fun handleJarvisCommand(uri: Uri?) {
@@ -185,6 +190,11 @@ class MainActivity : Activity() {
         webView.settings.allowContentAccess = false
         webView.addJavascriptInterface(JarvisVoiceBridge(), "JarvisAndroid")
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                pageLoaded = true
+                if (pendingAssistStart) startAssistCapture()
+            }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 if (uri.scheme == "tel") {
@@ -215,9 +225,17 @@ class MainActivity : Activity() {
         setContentView(webView)
     }
 
+    private fun startAssistCapture() {
+        if (!pendingAssistStart || !pageLoaded) return
+        pendingAssistStart = false
+        evaluateJs("window.onJarvisStartAssist && window.onJarvisStartAssist()")
+    }
+
     private inner class JarvisVoiceBridge {
         @JavascriptInterface fun isAvailable(): Boolean = true
-        @JavascriptInterface fun startListening() { runOnUiThread { beginOnlineSpeech() } }
+        @JavascriptInterface fun startListening() {
+            runOnUiThread { evaluateJs("window.onJarvisStartAssist && window.onJarvisStartAssist()") }
+        }
         @JavascriptInterface fun stopListening() { runOnUiThread { finishOnlineSpeech() } }
         @JavascriptInterface fun speak(text: String) {
             runOnUiThread {
