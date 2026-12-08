@@ -88,6 +88,49 @@ class MainActivity : Activity() {
             }
         }
         webView.loadUrl("https://jarvis-ai-lfc.onrender.com/")
+        handleJarvisCommand(intent?.data)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleJarvisCommand(intent.data)
+    }
+
+    private fun handleJarvisCommand(uri: Uri?) {
+        if (uri == null || uri.scheme != "jarvis" || uri.host != "command") return
+        when (uri.getQueryParameter("action")) {
+            "open" -> {
+                val app = uri.getQueryParameter("app").orEmpty().lowercase(Locale.ROOT)
+                val packages = mapOf(
+                    "whatsapp" to "com.whatsapp",
+                    "youtube" to "com.google.android.youtube",
+                    "gmail" to "com.google.android.gm",
+                    "maps" to "com.google.android.apps.maps",
+                    "chrome" to "com.android.chrome"
+                )
+                val packageName = packages[app]
+                val launch = packageName?.let { packageManager.getLaunchIntentForPackage(it) }
+                if (launch != null) {
+                    runCatching { startActivity(launch) }.onFailure {
+                        Toast.makeText(this, "Não foi possível abrir " + app, Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    val fallback = when (app) {
+                        "whatsapp" -> "https://www.whatsapp.com/"
+                        "youtube" -> "https://www.youtube.com/"
+                        "gmail" -> "https://mail.google.com/"
+                        "maps" -> "https://maps.google.com/"
+                        "chrome" -> "https://www.google.com/"
+                        else -> null
+                    }
+                    if (fallback != null) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback))) }
+                    else Toast.makeText(this, "Aplicação não encontrada: " + app, Toast.LENGTH_SHORT).show()
+                }
+            }
+            "power_off" -> Toast.makeText(this, "Por segurança, o Android exige que desligues o telefone pelo menu físico de energia.", Toast.LENGTH_LONG).show()
+            else -> Toast.makeText(this, "Comando JARVIS não reconhecido.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun buildWebApp() {
@@ -104,6 +147,10 @@ class MainActivity : Activity() {
                 val uri = request?.url ?: return false
                 if (uri.scheme == "tel") {
                     runCatching { startActivity(Intent(Intent.ACTION_DIAL, uri)) }
+                    return true
+                }
+                if (uri.scheme == "jarvis" && uri.host == "command") {
+                    handleJarvisCommand(uri)
                     return true
                 }
                 return false
