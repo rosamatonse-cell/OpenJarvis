@@ -100,6 +100,7 @@ async function startJarvisRecording(){
  finally{voiceStarting=false}
 }
 function stopJarvisRecording(){if(jarvisRecorder&&jarvisRecorder.state!=="inactive")jarvisRecorder.stop();else{jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null}}
+window.onJarvisStartAssist=function(){startVoice()};
 function startVoice(){
  if(voiceSession){
   voiceStopRequested=true;
