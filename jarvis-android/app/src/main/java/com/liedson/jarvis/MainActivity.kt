@@ -128,8 +128,8 @@ class MainActivity : Activity() {
 
     private inner class JarvisVoiceBridge {
         @JavascriptInterface fun isAvailable(): Boolean = true
-        @JavascriptInterface fun startListening() { runOnUiThread { evaluateJs("window.startJarvisRecording && window.startJarvisRecording()") } }
-        @JavascriptInterface fun stopListening() { runOnUiThread { evaluateJs("window.stopJarvisRecording && window.stopJarvisRecording()") } }
+        @JavascriptInterface fun startListening() { runOnUiThread { beginOnlineSpeech() } }
+        @JavascriptInterface fun stopListening() { runOnUiThread { stopOnlineSpeech() } }
         @JavascriptInterface fun speak(text: String) {
             runOnUiThread {
                 val safeText = text.trim().take(2500)
