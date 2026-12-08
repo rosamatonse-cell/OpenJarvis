@@ -118,13 +118,13 @@ window.onJarvisWakeCommand=function(spoken){
  voiceSession=true;
  boostVoiceOutput();
  setVoiceState("connecting","JARVIS ATIVADO");
- if(command){sendText(command)}
+ if(command){sendText(command,true)}
  else if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){speakText("Estou aqui. Diz o que precisas.")}
  else{voiceSession=false;addBubble("assistant","A ativação por voz própria exige a aplicação Android JARVIS Companion.")}
 };
 window.onJarvisNativeSpeechResult=function(spoken){
- const text=String(spoken||"").trim();if(!text||!voiceSession)return;
- setVoiceState("","A PROCESSAR…");sendText(text);
+ const text=String(spoken||"").trim();if(!text)return;
+ voiceSession=true;setVoiceState("connecting","A PROCESSAR A TUA PERGUNTA…");sendText(text,true);
 };
 window.onJarvisNativeSpeechError=function(code){
  if(!voiceSession)return;
@@ -236,15 +236,15 @@ function finishVoiceStop(){
  if(!voiceStopRequested)return;
  voiceStopRequested=false;voiceSession=false;setVoiceState("","CONVERSA TERMINADA");setStatus("PRONTO",true);
 }
-async function sendText(message){
+async function sendText(message,fromVoice=false){
  const prompt=message.trim();if(busy||!prompt)return;
  const normalized=prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
  if(/\b(cria|criar|crie|gera|gerar|gere|faz|faca|desenha|desenhe)\b.*\b(imagem|foto|fotografia|desenho)\b/.test(normalized)){addBubble("user",prompt);generateImage(prompt);finishVoiceStop();return}
  if(/\b(desligar|desliga|desligue|abre|abrir|inicia|iniciar)\b/.test(normalized)&&/\b(celular|telefone|telemovel|whatsapp|youtube|gmail|chrome|mapas|mapa|canal|studio|camera|google)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);finishVoiceStop();return}
  const prior=history.slice(-12);addBubble("user",prompt);promptEl.value="";promptEl.style.height="auto";busy=true;
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
- try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession)await speakText(data.reply||"Não recebi uma resposta.")}
- catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".");if(voiceSession)await speakText("Não consegui concluir o pedido. Verifica a ligação à internet.")}
+ try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession||fromVoice)await speakText(data.reply||"Não recebi uma resposta.")}
+ catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".");if(voiceSession||fromVoice)await speakText("Não consegui concluir o pedido. Verifica a ligação à internet.")}
  finally{
   busy=false;
   if(voiceStopRequested)finishVoiceStop()
