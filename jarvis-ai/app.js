@@ -108,9 +108,7 @@ function startVoice(){
   return;
  }
  voiceStopRequested=false;voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A PEDIR ACESSO AO MICROFONE…");setStatus("A INICIAR VOZ");
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&typeof window.JarvisAndroid.startListening==="function"){
-  try{window.JarvisAndroid.startListening()}catch(error){voiceSession=false;setVoiceState("","MICROFONE INDISPONÍVEL");addBubble("assistant","Não consegui iniciar o reconhecimento de voz Android: "+error.message)}
- }else startJarvisRecording();
+ startJarvisRecording();
 }
 window.onJarvisWakeCommand=function(spoken){
  const raw=String(spoken||"").trim();
@@ -148,11 +146,8 @@ window.onJarvisNativeVoiceError=function(message){
 };
 window.onJarvisNativeSpeechStarted=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ ONLINE ATIVA",true)}};
 function startNativeListening(){
- if(!voiceSession||busy||voiceStarting)return;
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&typeof window.JarvisAndroid.startListening==="function"){
-  try{setVoiceState("connecting","A PREPARAR O MICROFONE…");window.JarvisAndroid.startListening()}
-  catch(error){voiceSession=false;setVoiceState("","MICROFONE INDISPONÍVEL");addBubble("assistant","Não consegui reativar o microfone: "+error.message)}
- }else startJarvisRecording();
+ if(!voiceSession||busy||voiceStarting||jarvisRecorder?.state==="recording")return;
+ startJarvisRecording();
 }
 function resumeNativeListening(){startNativeListening()}
 window.onJarvisNativeSpeechEnded=function(){
@@ -210,6 +205,16 @@ function runVoiceCommand(raw){
  const text=String(raw).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
  if(!text)return;
  const now=Date.now();if(text===lastVoiceCommand&&now-lastVoiceCommandAt<2500)return;lastVoiceCommand=text;lastVoiceCommandAt=now;
+ const alarmMatch=text.match(/(?:cria(?:r)?|define(?:ir)?|poe|coloca|marca)?\s*(?:um\s*)?alarme\s*(?:para|as|a)?\s*(\d{1,2})(?::(\d{2}))?\s*(da manha|de manha|da tarde|de tarde|da noite|de noite)?/);
+ if(alarmMatch){
+  let hour=Number(alarmMatch[1]),minute=Number(alarmMatch[2]||0),period=alarmMatch[3]||"";
+  if(hour<=12&&/tarde|noite/.test(period)&&hour<12)hour+=12;
+  if(/manha/.test(period)&&hour===12)hour=0;
+  if(hour>=0&&hour<=23&&minute>=0&&minute<=59){
+   nativeCommand("set_alarm",{hour:String(hour),minute:String(minute),message:"Alarme JARVIS"});
+   return;
+  }
+ }
  if(/\b(desligar|desliga|desligue|apagar|desative)\b/.test(text)&&/\b(celular|telefone|telemovel|aparelho|dispositivo)\b/.test(text)){
    nativeCommand("power_off");return;
  }
@@ -239,6 +244,7 @@ function finishVoiceStop(){
 async function sendText(message,fromVoice=false){
  const prompt=message.trim();if(busy||!prompt)return;
  const normalized=prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+ if(/\b(alarme|alarma)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);finishVoiceStop();return}
  if(/\b(cria|criar|crie|gera|gerar|gere|faz|faca|desenha|desenhe)\b.*\b(imagem|foto|fotografia|desenho)\b/.test(normalized)){addBubble("user",prompt);generateImage(prompt);finishVoiceStop();return}
  if(/\b(desligar|desliga|desligue|abre|abrir|inicia|iniciar)\b/.test(normalized)&&/\b(celular|telefone|telemovel|whatsapp|youtube|gmail|chrome|mapas|mapa|canal|studio|camera|google)\b/.test(normalized)){addBubble("user",prompt);runVoiceCommand(prompt);finishVoiceStop();return}
  const prior=history.slice(-12);addBubble("user",prompt);promptEl.value="";promptEl.style.height="auto";busy=true;
