@@ -102,6 +102,11 @@ class MainActivity : Activity() {
         when (uri.getQueryParameter("action")) {
             "open" -> {
                 val app = uri.getQueryParameter("app").orEmpty().lowercase(Locale.ROOT)
+                if (app == "camera") {
+                    runCatching { startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)) }
+                        .onFailure { Toast.makeText(this, "Não foi possível abrir a câmara.", Toast.LENGTH_SHORT).show() }
+                    return
+                }
                 val packages = mapOf(
                     "whatsapp" to "com.whatsapp",
                     "youtube" to "com.google.android.youtube",
