@@ -89,12 +89,14 @@ class MainActivity : Activity() {
         }
         webView.loadUrl("https://jarvis-ai-lfc.onrender.com/")
         handleJarvisCommand(intent?.data)
+        if (intent?.action == Intent.ACTION_ASSIST) beginOnlineSpeech()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleJarvisCommand(intent.data)
+        if (intent.action == Intent.ACTION_ASSIST) beginOnlineSpeech()
     }
 
     private fun handleJarvisCommand(uri: Uri?) {
