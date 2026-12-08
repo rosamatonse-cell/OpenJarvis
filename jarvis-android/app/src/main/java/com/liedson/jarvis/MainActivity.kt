@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private var ttsInitializing = true
+    private var pendingTtsText: String? = null
     private var pendingSpeech = false
     private val micRequestCode = 7102
     private var pendingWebPermission: PermissionRequest? = null
@@ -38,31 +40,51 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(5, 11, 22)
         buildWebApp()
         textToSpeech = TextToSpeech(this) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) {
+            runOnUiThread {
                 val engine = textToSpeech
+                ttsInitializing = false
+                if (status != TextToSpeech.SUCCESS || engine == null) {
+                    ttsReady = false
+                    notifyTtsError("O Android não conseguiu iniciar o mecanismo de voz. Verifica a opção Texto para voz nas definições.")
+                    return@runOnUiThread
+                }
                 val pt = Locale("pt", "PT")
                 val br = Locale("pt", "BR")
-                val ptStatus = engine?.isLanguageAvailable(pt) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                val brStatus = engine?.isLanguageAvailable(br) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                val ptStatus = engine.isLanguageAvailable(pt)
+                val brStatus = engine.isLanguageAvailable(br)
                 val selected = when {
                     ptStatus >= TextToSpeech.LANG_AVAILABLE -> pt
                     brStatus >= TextToSpeech.LANG_AVAILABLE -> br
-                    else -> Locale.getDefault()
+                    engine.isLanguageAvailable(Locale.getDefault()) >= TextToSpeech.LANG_AVAILABLE -> Locale.getDefault()
+                    else -> null
                 }
-                engine?.language = selected
-                engine?.setSpeechRate(0.96f)
-                engine?.setPitch(0.98f)
-                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
+                if (selected == null) {
+                    ttsReady = false
+                    notifyTtsError("Não existe voz instalada compatível. Nas definições Android, abre Texto para voz e instala Português.")
+                    return@runOnUiThread
+                }
+                val languageResult = engine.setLanguage(selected)
+                ttsReady = languageResult >= TextToSpeech.LANG_AVAILABLE
+                engine.setSpeechRate(0.96f)
+                engine.setPitch(0.98f)
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        evaluateJs("window.onJarvisNativeTtsStarted && window.onJarvisNativeTtsStarted()")
+                    }
                     override fun onDone(utteranceId: String?) {
                         evaluateJs("window.onJarvisNativeTtsDone && window.onJarvisNativeTtsDone()")
                     }
-                    @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        evaluateJs("window.onJarvisNativeTtsError && window.onJarvisNativeTtsError('O mecanismo de voz Android falhou.')")
+                        notifyTtsError("O motor de voz Android não conseguiu falar. Confirma os dados de voz instalados.")
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        notifyTtsError("Falha no motor de voz Android (código " + errorCode + "). Confirma os dados de voz.")
                     }
                 })
+                val queued = pendingTtsText
+                pendingTtsText = null
+                if (queued != null) speakNow(queued)
+                else if (!ttsReady) notifyTtsError("A voz portuguesa não está instalada. Abre Texto para voz nas definições Android e instala Português.")
             }
         }
         webView.loadUrl("https://jarvis-ai-lfc.onrender.com/")
@@ -110,16 +132,13 @@ class MainActivity : Activity() {
         @JavascriptInterface fun stopListening() { runOnUiThread { evaluateJs("window.stopJarvisRecording && window.stopJarvisRecording()") } }
         @JavascriptInterface fun speak(text: String) {
             runOnUiThread {
-                val engine = textToSpeech
-                if (!ttsReady || engine == null) {
-                    evaluateJs("window.onJarvisNativeTtsError && window.onJarvisNativeTtsError(" +
-                        JSONObject.quote("A voz Android ainda não está pronta. Verifica se existe um mecanismo de conversão de texto em voz instalado.") + ")")
-                    return@runOnUiThread
-                }
-                val result = engine.speak(text.take(2500), TextToSpeech.QUEUE_FLUSH, Bundle(), "jarvis_reply")
-                if (result == TextToSpeech.ERROR) {
-                    evaluateJs("window.onJarvisNativeTtsError && window.onJarvisNativeTtsError(" +
-                        JSONObject.quote("O Android não conseguiu iniciar a voz.") + ")")
+                val safeText = text.trim().take(2500)
+                if (safeText.isEmpty()) {
+                    notifyTtsError("A resposta chegou vazia ao motor de voz.")
+                } else if (ttsInitializing) {
+                    pendingTtsText = safeText
+                } else {
+                    speakNow(safeText)
                 }
             }
         }
@@ -130,6 +149,20 @@ class MainActivity : Activity() {
             }
         }
         @JavascriptInterface fun disableWakeWord() { }
+    }
+
+    private fun notifyTtsError(message: String) {
+        evaluateJs("window.onJarvisNativeTtsError && window.onJarvisNativeTtsError(" + JSONObject.quote(message) + ")")
+    }
+
+    private fun speakNow(text: String) {
+        val engine = textToSpeech
+        if (!ttsReady || engine == null) {
+            notifyTtsError("A voz não está pronta ou não há dados de voz instalados. Abre Definições > Texto para voz e instala Português.")
+            return
+        }
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "jarvis_reply_" + System.currentTimeMillis())
+        if (result == TextToSpeech.ERROR) notifyTtsError("O Android recusou iniciar a reprodução de voz.")
     }
 
     private fun beginOnlineSpeech() {
