@@ -101,8 +101,15 @@ async function startJarvisRecording(){
 }
 function stopJarvisRecording(){if(jarvisRecorder&&jarvisRecorder.state!=="inactive")jarvisRecorder.stop();else{jarvisMediaStream?.getTracks().forEach(t=>t.stop());jarvisMediaStream=null}}
 function startVoice(){
- if(voiceSession&&(voiceStarting||jarvisRecorder?.state==="recording")){voiceSession=false;stopJarvisRecording();setVoiceState("connecting","A PROCESSAR A TUA FALA…");setStatus("A PROCESSAR ÁUDIO");return}
- voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A PEDIR ACESSO AO MICROFONE…");setStatus("A INICIAR VOZ");startJarvisRecording();
+ if(voiceSession){
+  voiceSession=false;
+  try{if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable())window.JarvisAndroid.stopListening();else stopJarvisRecording()}catch{stopJarvisRecording()}
+  setVoiceState("connecting","A TERMINAR A CONVERSA…");setStatus("A PROCESSAR ÁUDIO");return;
+ }
+ voiceSession=true;boostVoiceOutput();setVoiceState("connecting","A PEDIR ACESSO AO MICROFONE…");setStatus("A INICIAR VOZ");
+ if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&typeof window.JarvisAndroid.startListening==="function"){
+  try{window.JarvisAndroid.startListening()}catch(error){voiceSession=false;setVoiceState("","MICROFONE INDISPONÍVEL");addBubble("assistant","Não consegui iniciar o reconhecimento de voz Android: "+error.message)}
+ }else startJarvisRecording();
 }
 window.onJarvisWakeCommand=function(spoken){
  const raw=String(spoken||"").trim();
@@ -120,9 +127,15 @@ window.onJarvisNativeSpeechResult=function(spoken){
 };
 window.onJarvisNativeSpeechError=function(code){
  if(!voiceSession)return;
- console.warn("JARVIS online speech error",code);
- voiceSession=false;setVoiceState("","FALHA NO RECONHECIMENTO");setStatus("VOZ ONLINE");
- addBubble("assistant","Não consegui reconhecer a fala. Confirma a permissão do microfone e a ligação à Internet, depois tenta novamente.");
+ console.warn("JARVIS Android speech error",code);
+ const errorCode=Number(code);
+ if(errorCode===6||errorCode===7){
+  setVoiceState("listening","NÃO OUVI PALAVRAS · PODES FALAR NOVAMENTE");setStatus("MICROFONE ATIVO",true);
+  setTimeout(()=>{if(voiceSession&&!busy)startNativeListening()},650);
+  return;
+ }
+ voiceSession=false;setVoiceState("","FALHA NO RECONHECIMENTO");setStatus("VOZ INDISPONÍVEL");
+ addBubble("assistant","O reconhecimento de voz falhou (código "+String(code)+"). Verifica a Internet e o serviço de reconhecimento de voz do Android.");
 };
 window.onJarvisNativeVoiceProgress=function(message){
  if(voiceSession){setVoiceState("connecting",String(message||"A PREPARAR VOZ").toUpperCase());setStatus("VOZ ONLINE",true)}
@@ -132,10 +145,14 @@ window.onJarvisNativeVoiceError=function(message){
  addBubble("assistant",String(message||"Não foi possível iniciar o reconhecimento de voz online."));
 };
 window.onJarvisNativeSpeechStarted=function(){if(voiceSession){setVoiceState("listening","A OUVIR-TE");setStatus("VOZ ONLINE ATIVA",true)}};
-function resumeNativeListening(){
- if(!voiceSession||busy||voiceStarting||jarvisRecorder?.state==="recording")return;
- startJarvisRecording();
+function startNativeListening(){
+ if(!voiceSession||busy||voiceStarting)return;
+ if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable()&&typeof window.JarvisAndroid.startListening==="function"){
+  try{setVoiceState("connecting","A PREPARAR O MICROFONE…");window.JarvisAndroid.startListening()}
+  catch(error){voiceSession=false;setVoiceState("","MICROFONE INDISPONÍVEL");addBubble("assistant","Não consegui reativar o microfone: "+error.message)}
+ }else startJarvisRecording();
 }
+function resumeNativeListening(){startNativeListening()}
 window.onJarvisNativeSpeechEnded=function(){
  if(!voiceSession){setVoiceState("","TOCA PARA CONVERSAR");return}
  if(busy){pendingVoiceRestart=true;return}
@@ -222,7 +239,7 @@ async function sendText(message){
  const waiting=document.createElement("article");waiting.className="message assistant";waiting.innerHTML='<span class="message-avatar">J</span><div class="message-content"><span class="message-author">JARVIS</span><p>A pensar…</p></div>';messagesEl.append(waiting);messagesEl.scrollTop=messagesEl.scrollHeight;
  try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt,history:prior,profile:profileForAI()})});const data=await response.json();waiting.remove();if(!response.ok)throw new Error(data.error||"Não foi possível obter resposta.");addBubble("assistant",data.reply||"Não recebi uma resposta.");if(voiceSession)await speakText(data.reply||"Não recebi uma resposta.")}
  catch(error){waiting.remove();addBubble("assistant","Não consegui concluir: "+(error.message||"erro de ligação")+".");if(voiceSession)await speakText("Não consegui concluir o pedido. Verifica a ligação à internet.")}
- finally{busy=false;if(pendingVoiceRestart){pendingVoiceRestart=false;resumeNativeListening()}else if(voiceSession){setTimeout(()=>{if(voiceSession&&!busy&&!voiceStarting&&jarvisRecorder?.state!=="recording")startJarvisRecording()},350)}}
+ finally{busy=false;if(pendingVoiceRestart){pendingVoiceRestart=false;resumeNativeListening()}else if(voiceSession){setTimeout(()=>{if(voiceSession&&!busy&&!voiceStarting&&jarvisRecorder?.state!=="recording")startNativeListening()},450)}}
 }
 form.addEventListener("submit",e=>{e.preventDefault();sendText(promptEl.value)});promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,100)+"px"});
 $("clearBtn").addEventListener("click",()=>{if(!confirm("Queres apagar o histórico desta conversa neste dispositivo?"))return;history=[];saveHistory();renderHistory()});
