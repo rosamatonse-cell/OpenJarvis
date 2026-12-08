@@ -5,7 +5,7 @@ try{profileData={...profileData,...JSON.parse(localStorage.getItem("jarvis-profi
 function profileForAI(){return {name:String(profileData.name||"").slice(0,80),age:String(profileData.age||"").slice(0,3),city:String(profileData.city||"").slice(0,80),country:String(profileData.country||"").slice(0,80)}}
 try{history=JSON.parse(localStorage.getItem("jarvis-history")||"[]");if(!Array.isArray(history))history=[]}catch{history=[]}
 function saveHistory(){try{localStorage.setItem("jarvis-history",JSON.stringify(history.slice(-60)))}catch{}}
-function setStatus(label,online=false){const el=$("status");el.innerHTML='<span class="state-light"></span><span>'+label+"</span>";el.classList.toggle("offline",!online)}
+function setStatus(label,online=false){const el=$("status");const text=el.querySelector("span:last-child");if(text)text.textContent=String(label||"");el.classList.toggle("offline",!online)}
 function setVoiceState(state,label){orb.classList.remove("connecting","listening","speaking");if(state)orb.classList.add(state);$("voiceLabel").textContent=label;$("voiceDot").classList.toggle("active",!!state);const captions={connecting:"A estabelecer ligação segura…",listening:"Estou a ouvir-te. Podes falar naturalmente.",speaking:"Estou a responder. Podes interromper-me.",idle:"Olá, Liedson. Toca no núcleo para falar comigo."};$("orbCaption").textContent=captions[state]||captions.idle}
 function addBubble(role,content,persist=true){const value=String(content||"").trim();if(!value)return;const item=document.createElement("article");item.className="message "+role;const avatar=document.createElement("span");avatar.className="message-avatar";avatar.textContent=role==="assistant"?"J":"L";const body=document.createElement("div");body.className="message-content";const author=document.createElement("span");author.className="message-author";author.textContent=role==="assistant"?"JARVIS":"TU";const p=document.createElement("p");p.textContent=value;body.append(author,p);item.append(avatar,body);messagesEl.append(item);messagesEl.scrollTop=messagesEl.scrollHeight;if(persist){history.push({role,content:value});history=history.slice(-60);saveHistory()}}
 function renderHistory(){messagesEl.innerHTML="";if(!history.length){addBubble("assistant","Olá, Liedson. Estou aqui. Podemos conversar sobre qualquer assunto.",false);return}history.forEach(x=>addBubble(x.role==="assistant"?"assistant":"user",x.content,false))}
@@ -185,7 +185,7 @@ function nativeCommand(action,params={}){
 }
 function launchApp(name){
  const key=name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
- const nativeNames={whatsapp:"whatsapp",youtube:"youtube",gmail:"gmail",maps:"maps",mapa:"maps",chrome:"chrome"};
+ const nativeNames={whatsapp:"whatsapp",youtube:"youtube",gmail:"gmail",maps:"maps",mapa:"maps",chrome:"chrome",camera:"camera"};
  if(nativeNames[key]&&window.JarvisAndroid&&window.JarvisAndroid.isAvailable()){nativeCommand("open",{app:nativeNames[key]});return true}
  const target=appTargets[key];if(!target)return false;
  addBubble("assistant","A abrir "+name+" no navegador.");
