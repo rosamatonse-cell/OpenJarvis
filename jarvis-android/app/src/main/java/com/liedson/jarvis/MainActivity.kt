@@ -128,6 +128,11 @@ class MainActivity : Activity() {
                     else Toast.makeText(this, "Aplicação não encontrada: " + app, Toast.LENGTH_SHORT).show()
                 }
             }
+            "camera" -> runCatching {
+                startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+            }.onFailure {
+                Toast.makeText(this, "Não foi possível abrir a câmara.", Toast.LENGTH_SHORT).show()
+            }
             "power_off" -> Toast.makeText(this, "Por segurança, o Android exige que desligues o telefone pelo menu físico de energia.", Toast.LENGTH_LONG).show()
             else -> Toast.makeText(this, "Comando JARVIS não reconhecido.", Toast.LENGTH_SHORT).show()
         }
