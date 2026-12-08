@@ -1,4 +1,5 @@
 const http = require("node:http");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -24,6 +25,10 @@ function send(res, status, data, type = "application/json; charset=utf-8") {
   });
   res.end(type.startsWith("application/json") ? JSON.stringify(data) : data);
 }
+
+const elevenLabsAudioCache = new Map();
+let elevenLabsInFlight = null;
+let elevenLabsUsage = { day: new Date().toISOString().slice(0, 10), characters: 0, requests: 0 };
 
 const apiRateBuckets = new Map();
 function allowApiRequest(req) {
@@ -230,35 +235,79 @@ const server = http.createServer(async (req, res) => {
       return send(res, 503, { error: "ElevenLabs ainda não está configurado no servidor." });
     }
     try {
-      const body = await readBody(req, 20000);
-      const text = String(body.text || "").trim().slice(0, 2500);
+      const body = await readBody(req, 12000);
+      const text = String(body.text || "").trim();
       if (!text) return send(res, 400, { error: "Texto vazio para sintetizar." });
+      if (text.length > 700) return send(res, 413, { error: "Resposta demasiado longa para a voz. O limite é 700 caracteres." });
+
       const voiceId = process.env.ELEVENLABS_VOICE_ID || "aLFUti4k8YKvtQGXv0UO";
       const modelId = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
-      const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "?output_format=mp3_44100_128", {
-        method: "POST",
-        headers: {
-          "xi-api-key": process.env.ELEVENLABS_API_KEY,
-          "Content-Type": "application/json",
-          "Accept": "audio/mpeg"
-        },
-        body: JSON.stringify({
-          text,
-          model_id: modelId,
-          voice_settings: { stability: 0.48, similarity_boost: 0.78, style: 0.25, use_speaker_boost: true }
-        })
-      });
-      if (!response.ok) {
-        const detail = (await response.text()).slice(0, 1000);
-        console.warn("JARVIS ElevenLabs TTS:", response.status, detail);
-        return send(res, response.status, { error: response.status === 401 || response.status === 403
-          ? "A chave ou a permissão ElevenLabs não é válida."
-          : response.status === 429
-            ? "O limite de utilização do ElevenLabs foi atingido."
-            : "ElevenLabs não conseguiu gerar a voz neste momento." });
+      const cacheKey = createHash("sha256").update(voiceId + "|" + modelId + "|" + text).digest("hex");
+      const cached = elevenLabsAudioCache.get(cacheKey);
+      if (cached) {
+        console.log("JARVIS ElevenLabs: áudio reutilizado da cache (" + text.length + " caracteres).");
+        return send(res, 200, { audio: cached, format: "audio/mpeg", provider: "elevenlabs", cached: true });
       }
-      const audio = Buffer.from(await response.arrayBuffer()).toString("base64");
-      return send(res, 200, { audio, format: "audio/mpeg", provider: "elevenlabs" });
+
+      // Pedidos iguais em simultâneo partilham a mesma geração, evitando créditos duplicados.
+      if (elevenLabsInFlight) {
+        if (elevenLabsInFlight.key === cacheKey) {
+          const audio = await elevenLabsInFlight.promise;
+          return send(res, 200, { audio, format: "audio/mpeg", provider: "elevenlabs", cached: true });
+        }
+        res.setHeader("Retry-After", "3");
+        return send(res, 429, { error: "O JARVIS já está a gerar outra resposta de voz. Aguarda alguns segundos." });
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      if (elevenLabsUsage.day !== today) elevenLabsUsage = { day: today, characters: 0, requests: 0 };
+      const dailyLimit = Math.max(1, Number(process.env.ELEVENLABS_DAILY_CHAR_LIMIT || 500));
+      if (elevenLabsUsage.characters + text.length > dailyLimit) {
+        return send(res, 429, { error: "O limite diário de voz do JARVIS foi atingido (" + elevenLabsUsage.characters + "/" + dailyLimit + " caracteres). A utilização volta a estar disponível amanhã." });
+      }
+
+      const generation = (async () => {
+        const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "?output_format=mp3_44100_128", {
+          method: "POST",
+          headers: {
+            "xi-api-key": process.env.ELEVENLABS_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg"
+          },
+          body: JSON.stringify({
+            text,
+            model_id: modelId,
+            voice_settings: { stability: 0.48, similarity_boost: 0.78, style: 0.25, use_speaker_boost: true }
+          })
+        });
+        if (!response.ok) {
+          const detail = (await response.text()).slice(0, 1000);
+          console.warn("JARVIS ElevenLabs TTS:", response.status, detail);
+          const error = new Error(response.status === 429
+            ? "O ElevenLabs recusou o pedido por limite da conta ou de velocidade."
+            : response.status === 401 || response.status === 403
+              ? "A chave ou a permissão ElevenLabs não é válida."
+              : "ElevenLabs não conseguiu gerar a voz neste momento.");
+          error.status = response.status;
+          throw error;
+        }
+        const audio = Buffer.from(await response.arrayBuffer()).toString("base64");
+        elevenLabsAudioCache.set(cacheKey, audio);
+        if (elevenLabsAudioCache.size > 300) elevenLabsAudioCache.delete(elevenLabsAudioCache.keys().next().value);
+        elevenLabsUsage.characters += text.length;
+        elevenLabsUsage.requests += 1;
+        console.log("JARVIS ElevenLabs usage today: " + elevenLabsUsage.characters + "/" + dailyLimit + " characters; requests=" + elevenLabsUsage.requests);
+        return audio;
+      })();
+      elevenLabsInFlight = { key: cacheKey, promise: generation };
+      try {
+        const audio = await generation;
+        return send(res, 200, { audio, format: "audio/mpeg", provider: "elevenlabs", cached: false });
+      } catch (error) {
+        return send(res, error.status || 502, { error: error.message || "Falha ao gerar voz." });
+      } finally {
+        elevenLabsInFlight = null;
+      }
     } catch (error) {
       console.warn("JARVIS ElevenLabs TTS:", error.message);
       return send(res, 502, { error: "Falha ao contactar o serviço de voz ElevenLabs." });
