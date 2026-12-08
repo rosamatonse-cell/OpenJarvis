@@ -38,20 +38,20 @@ function speakWithDeviceVoice(value){
 }
 async function speakText(text){
  const value=String(text||"").trim();if(!value)return;
- if(window.JarvisAndroid&&window.JarvisAndroid.isAvailable&&window.JarvisAndroid.isAvailable()&&voiceSession){
-  try{
-   /* A gravação já foi terminada antes de pedir a resposta. */
-   setVoiceState("speaking","JARVIS A FALAR · VOZ DO TELEMÓVEL");
-   await speakWithAndroidVoice(value);
-   return;
-  }catch(nativeError){console.warn("JARVIS Android TTS failed; trying online voice:",nativeError)}
- }
+ setVoiceState("speaking","JARVIS A FALAR · ELEVENLABS");
  try{
-  setVoiceState("speaking","JARVIS A FALAR · VOZ ONLINE");
-  const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:value})});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||"ElevenLabs indisponível.");
-  if(!data.audio)throw new Error("O ElevenLabs não devolveu áudio.");
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),45000);
+  let response;
+  try{
+   response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:value}),signal:controller.signal});
+  }finally{clearTimeout(timeout)}
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){
+   const detail=String(data.error||"O ElevenLabs não conseguiu gerar a voz.");
+   throw new Error(response.status===429?"ElevenLabs respondeu 429: limite de utilização ou pedidos atingido. "+detail:detail);
+  }
+  if(!data.audio)throw new Error("O ElevenLabs respondeu sem devolver áudio.");
   if(!audioContext)audioContext=new (window.AudioContext||window.webkitAudioContext)();
   if(audioContext.state==="suspended")await audioContext.resume();
   const binary=atob(data.audio),bytes=new Uint8Array(binary.length);
@@ -59,15 +59,16 @@ async function speakText(text){
   const buffer=await audioContext.decodeAudioData(bytes.buffer);
   const source=audioContext.createBufferSource(),gain=audioContext.createGain();
   source.buffer=buffer;gain.gain.value=1.35;source.connect(gain);gain.connect(audioContext.destination);
-  await new Promise((resolve,reject)=>{source.onended=resolve;try{source.start(0)}catch(error){reject(error)}});
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{try{source.stop()}catch{};reject(new Error("O áudio ElevenLabs demorou demasiado tempo a terminar."))},Math.max(15000,buffer.duration*1000+8000));
+   source.onended=()=>{clearTimeout(timer);resolve()};
+   try{source.start(0)}catch(error){clearTimeout(timer);reject(error)}
+  });
+  setVoiceState("","RESPOSTA CONCLUÍDA");
  }catch(error){
-  console.warn("JARVIS online voice failed; trying device voice:",error);
-  try{setVoiceState("speaking","JARVIS A FALAR · VOZ ALTERNATIVA");await speakWithDeviceVoice(value)}
-  catch(fallbackError){
-   console.warn("JARVIS all voice engines failed:",fallbackError);
-   setVoiceState("","VOZ INDISPONÍVEL");
-   addBubble("assistant","Não consegui reproduzir a resposta em voz. Verifica o volume multimédia e instala uma voz portuguesa nas definições de conversão de texto em voz do Android.");
-  }
+  console.error("JARVIS ElevenLabs voice error:",error);
+  setVoiceState("","VOZ ELEVENLABS INDISPONÍVEL");
+  addBubble("assistant","Recebi a resposta, mas não consegui reproduzi-la com ElevenLabs: "+(error.name==="AbortError"?"o pedido demorou demasiado tempo.":error.message||"erro de áudio"));
  }
 }
 let jarvisMediaStream=null,jarvisRecorder=null,jarvisAudioChunks=[];
