@@ -525,6 +525,62 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+
+
+  if (req.method === "POST" && url.pathname === "/api/files/ingest") {
+    if (!process.env.OPENAI_API_KEY) return send(res, 503, { error: "OpenAI não está configurada no servidor." });
+    if (!process.env.OPENAI_VECTOR_STORE_ID) return send(res, 503, { error: "Configure OPENAI_VECTOR_STORE_ID para ativar a pesquisa de documentos." });
+    try {
+      const body = await readBody(req, 22 * 1024 * 1024);
+      const filename = String(body.filename || "documento.pdf").replace(/[\\/\r\n]/g, "_").slice(0, 120);
+      const match = filename.toLowerCase().match(/\.(pdf|txt|md|docx|csv)$/);
+      if (!match) return send(res, 400, { error: "Formato não suportado. Usa PDF, TXT, MD, DOCX ou CSV." });
+      const encoded = String(body.fileBase64 || "").replace(/^data:[^;]+;base64,/, "");
+      if (!encoded || encoded.length > 20 * 1024 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(encoded)) {
+        return send(res, 413, { error: "Ficheiro vazio, inválido ou demasiado grande." });
+      }
+      const bytes = Buffer.from(encoded, "base64");
+      if (!bytes.length || bytes.length > 15 * 1024 * 1024) return send(res, 413, { error: "O limite por documento é 15 MB." });
+      const mime = match[1] === "pdf" ? "application/pdf" :
+        match[1] === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" :
+        match[1] === "csv" ? "text/csv" : "text/plain";
+      const form = new FormData();
+      form.append("purpose", "assistants");
+      form.append("file", new Blob([bytes], { type: mime }), filename);
+      const upload = await fetch("https://api.openai.com/v1/files", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + process.env.OPENAI_API_KEY },
+        body: form
+      });
+      const uploaded = await upload.json().catch(() => ({}));
+      if (!upload.ok) return send(res, upload.status, { error: uploaded.error?.message || "Falha ao enviar o documento para OpenAI." });
+      const attach = await fetch("https://api.openai.com/v1/vector_stores/" +
+        encodeURIComponent(process.env.OPENAI_VECTOR_STORE_ID) + "/files", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + process.env.OPENAI_API_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ file_id: uploaded.id })
+      });
+      const attached = await attach.json().catch(() => ({}));
+      if (!attach.ok) return send(res, attach.status, {
+        error: attached.error?.message || "O ficheiro foi carregado, mas não foi possível adicioná-lo ao índice de pesquisa.",
+        fileId: uploaded.id
+      });
+      return send(res, 202, {
+        accepted: true,
+        filename,
+        fileId: uploaded.id,
+        vectorStoreFileId: attached.id,
+        status: attached.status || "in_progress",
+        message: "Documento enviado. A indexação pode demorar alguns instantes."
+      });
+    } catch (error) {
+      return send(res, 500, { error: error.message || "Falha ao processar o documento." });
+    }
+  }
+
   if (req.method === "GET") {
     const requested = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
     const file = path.resolve(ROOT, requested);
