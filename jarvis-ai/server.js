@@ -96,6 +96,123 @@ async function getCurrentContext(query) {
     String(data.answer || "") + "\n" + sources;
 }
 
+
+
+function openAiTools() {
+  const tools = [
+    { type: "web_search" },
+    { type: "image_generation" },
+    {
+      type: "function",
+      name: "jarvis_android_action",
+      description: "Solicita uma ação local no Android. Nunca executa por si só; a aplicação tem de validar permissões e pedir confirmação ao utilizador.",
+      strict: true,
+      parameters: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: ["open_app", "flashlight_on", "flashlight_off", "volume_up", "volume_down", "get_device_status"]
+          },
+          app_name: { type: ["string", "null"] }
+        },
+        required: ["action", "app_name"],
+        additionalProperties: false
+      }
+    }
+  ];
+  if (process.env.OPENAI_VECTOR_STORE_ID) {
+    tools.push({ type: "file_search", vector_store_ids: [process.env.OPENAI_VECTOR_STORE_ID] });
+  }
+  if (process.env.JARVIS_REMOTE_MCP_URL) {
+    const mcp = {
+      type: "mcp",
+      server_label: String(process.env.JARVIS_REMOTE_MCP_LABEL || "jarvis_tools").slice(0, 64),
+      server_url: process.env.JARVIS_REMOTE_MCP_URL,
+      require_approval: "always"
+    };
+    if (process.env.JARVIS_REMOTE_MCP_AUTHORIZATION) {
+      mcp.authorization = process.env.JARVIS_REMOTE_MCP_AUTHORIZATION;
+    }
+    tools.push(mcp);
+  }
+  return tools;
+}
+
+function extractOpenAiOutput(data) {
+  const textParts = [];
+  const images = [];
+  const actions = [];
+  for (const item of data.output || []) {
+    if (item.type === "message") {
+      for (const part of item.content || []) {
+        if (part.type === "output_text" && part.text) textParts.push(part.text);
+      }
+    }
+    if (item.type === "image_generation_call" && item.result) {
+      images.push({ mimeType: "image/png", base64: item.result });
+    }
+    if (item.type === "function_call" && item.name === "jarvis_android_action") {
+      try {
+        actions.push({ callId: item.call_id, ...JSON.parse(item.arguments || "{}"), requiresUserApproval: true });
+      } catch {
+        console.warn("JARVIS received an invalid Android function-call payload.");
+      }
+    }
+  }
+  return { reply: textParts.join("\n").trim(), images, actions };
+}
+
+async function callOpenAiResponses({ prompt, history, image }) {
+  const input = (history || []).map(item => ({
+    role: item.role === "assistant" ? "assistant" : "user",
+    content: [{ type: "input_text", text: String(item.content || "").slice(0, 12000) }]
+  }));
+  const userContent = [];
+  if (prompt) userContent.push({ type: "input_text", text: prompt });
+  if (image) userContent.push({ type: "input_image", image_url: image });
+  input.push({ role: "user", content: userContent });
+  const payload = {
+    model: String(process.env.OPENAI_MODEL || "gpt-6.3-astra"),
+    instructions: "És JARVIS, o assistente pessoal Android de Liedson Frank Cuna. O OpenAI é o cérebro principal. Responde em português quando o utilizador falar português. Sê rigoroso, não inventes resultados nem afirmes que executaste ações. Podes usar pesquisa web, pesquisa nos ficheiros configurados, geração de imagens e ferramentas MCP quando disponíveis. Para ações Android, emite apenas pedidos através de jarvis_android_action; a aplicação deve pedir confirmação e executar localmente. Nunca afirmes que uma ação no telefone foi concluída sem confirmação da aplicação.",
+    input,
+    tools: openAiTools(),
+    store: false
+  };
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + process.env.OPENAI_API_KEY,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = data.error?.message || "A OpenAI Responses API não respondeu.";
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  const parsed = extractOpenAiOutput(data);
+  return {
+    ...parsed,
+    provider: "openai",
+    model: payload.model,
+    responseId: data.id || null,
+    capabilities: {
+      responsesApi: true,
+      vision: Boolean(image),
+      webSearch: true,
+      fileSearch: Boolean(process.env.OPENAI_VECTOR_STORE_ID),
+      imageGeneration: true,
+      functionCalling: true,
+      mcp: Boolean(process.env.JARVIS_REMOTE_MCP_URL)
+    }
+  };
+}
+
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
 
@@ -107,6 +224,17 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       ok: true,
       assistant: "JARVIS AI",
+      openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
+      openaiModel: process.env.OPENAI_MODEL || "gpt-6.3-astra",
+      openaiCapabilities: {
+        responsesApi: Boolean(process.env.OPENAI_API_KEY),
+        webSearch: Boolean(process.env.OPENAI_API_KEY),
+        vision: Boolean(process.env.OPENAI_API_KEY),
+        imageGeneration: Boolean(process.env.OPENAI_API_KEY),
+        functionCalling: Boolean(process.env.OPENAI_API_KEY),
+        fileSearch: Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_VECTOR_STORE_ID),
+        mcp: Boolean(process.env.OPENAI_API_KEY && process.env.JARVIS_REMOTE_MCP_URL)
+      },
       groqConfigured: Boolean(process.env.GROQ_API_KEY),
       elevenLabsConfigured: Boolean(process.env.ELEVENLABS_API_KEY),
       searchConfigured: Boolean(process.env.TAVILY_API_KEY),
@@ -115,13 +243,43 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && url.pathname === "/api/chat") {
-    if (!process.env.GROQ_API_KEY) {
-      return send(res, 503, { error: "O cérebro IA ainda não está ligado. Configure GROQ_API_KEY no servidor." });
+    if (!process.env.OPENAI_API_KEY && !process.env.GROQ_API_KEY) {
+      return send(res, 503, { error: "Configure OPENAI_API_KEY (cérebro principal) ou GROQ_API_KEY (compatibilidade) no servidor." });
     }
     try {
       const body = await readBody(req, 8 * 1024 * 1024);
       const prompt = String(body.message || "").trim().slice(0, 12000);
       if (!prompt && !body.image) return send(res, 400, { error: "Escreva uma mensagem ou anexe uma imagem." });
+      if (body.image && (typeof body.image !== "string" || !body.image.startsWith("data:image/"))) {
+        return send(res, 400, { error: "Formato de imagem inválido." });
+      }
+
+      // OpenAI Responses is the primary brain whenever OPENAI_API_KEY is configured.
+      // Groq remains a compatibility fallback only when no OpenAI key is configured.
+      if (process.env.OPENAI_API_KEY) {
+        try {
+          const result = await callOpenAiResponses({
+            prompt,
+            history: Array.isArray(body.history) ? body.history.slice(-12) : [],
+            image: body.image || null
+          });
+          if (!result.reply && result.actions.length) {
+            result.reply = "Tenho uma ação para solicitar no telemóvel. A aplicação precisa de confirmar a permissão antes de a executar.";
+          } else if (!result.reply && result.images.length) {
+            result.reply = "A imagem foi gerada. A aplicação recebeu o resultado.";
+          } else if (!result.reply) {
+            result.reply = "Não recebi texto de resposta da OpenAI.";
+          }
+          return send(res, 200, result);
+        } catch (openAiError) {
+          console.warn("JARVIS OpenAI Responses:", openAiError.message);
+          return send(res, openAiError.status || 502, {
+            error: "O cérebro OpenAI não conseguiu concluir o pedido.",
+            detail: String(openAiError.message || "").slice(0, 500),
+            provider: "openai"
+          });
+        }
+      }
 
       const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
       let systemPrompt = "És JARVIS, um assistente pessoal de IA útil, rigoroso e cordial. O teu criador é Liedson Frank Cuna. Responde em português quando o utilizador falar português. Sê claro, não inventes capacidades nem afirmes ter executado ações que não executaste. Quando a pergunta depender de informação recente, usa as fontes web fornecidas e indica os respetivos links. Se não houver pesquisa recente disponível, declara essa limitação.";
